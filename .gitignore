@@ -1,0 +1,12 @@
+/.amplify/
+
+.secrets/
+/amplify.local.json
+/.heartbeat-frontend.local.json
+/.demo-local/
+/node_modules/
+/.next/
+.env*
+.aws/
+*.pem
+*.key

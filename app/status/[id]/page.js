@@ -1,0 +1,48 @@
+import { createClient } from '@aws-amplifygen3/backend-client-js';
+import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import { notFound } from 'next/navigation';
+import { alarmControl, alarmEndpoint } from '../../alarm-upstream.js';
+import { dashboardStatus } from '../../../backend/alarm/status-view.mjs';
+import { StatusPage } from '../status-page.js';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: '公開狀態 · Heartbeat Monitor', robots: { index: false, follow: false } };
+
+async function findStatus(id) {
+  const url = process.env.AMPLIFY_BACKEND_URL;
+  if (!url) throw new Error('Backend unavailable');
+  const backend = createClient(url, { awsCredentialsProvider: fromNodeProviderChain() });
+  const { data: row, error } = await backend.from('monitors').select(
+    'name,owner_id,ping_token,created_at,last_ping_at,interval_minutes,grace_minutes,' +
+    'last_report,wait_until,offline_since,offline_reason,settings_version'
+  ).eq('public_id', id).maybeSingle();
+  if (error) throw error;
+  if (!row) return null;
+  const endpoint = alarmEndpoint();
+  if (endpoint) {
+    try {
+      const response = await alarmControl(endpoint, {
+        action: 'status', owner: row.owner_id, token: row.ping_token
+      });
+      if (response.ok) row.alarm = await response.json();
+      else if (response.status !== 404) row.alarmUnavailable = true;
+    } catch {
+      row.alarmUnavailable = true;
+    }
+  }
+  const { status, lastPing } = dashboardStatus(row, Boolean(endpoint), Date.now());
+  return { name: row.name, status, lastPing };
+}
+
+export default async function PublicStatus({ params }) {
+  const { id } = await params;
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) notFound();
+  let monitor;
+  try {
+    monitor = await findStatus(id);
+  } catch {
+    return <StatusPage monitor={{ name: '監控狀態暫時無法讀取', status: 'unavailable' }} />;
+  }
+  if (!monitor) notFound();
+  return <StatusPage monitor={monitor} />;
+}

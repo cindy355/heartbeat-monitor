@@ -1,0 +1,39 @@
+December 16, 2026 (Asia/Taipei) | skill-guided local verification
+
+AWS CLI version from this run: aws-cli/2.43.7
+
+Commands and observed results:
+  aws agent-toolkit list-installed-skills
+    Exit 0. The installed entries include aws-amplify in Codex's skill
+    folder at ~/.agents/skills/aws-amplify/SKILL.md.
+    Local .aws-skill-metadata reads {"version": "v3"}.
+    The user's absolute home directory is omitted.
+
+  aws amplifygen3 local status --output json
+    Selected fields: ok=True, backend=running, mail=running.
+
+  aws amplifygen3 local db lint --level error --fail-on error --output json
+    Exit 0. This was the error-level lint check; no broader lint claim.
+
+  npm run qa
+    Exit 0. Selected console output:
+    PASS: Amplify permits credentialed sign-in from the actual local origin and blocks an unknown origin.
+    PASS: normal ping, malformed and unknown pings, account isolation, and no early email.
+    PASS: Amplify email session, owner-only control, Next.js ping forwarding, DynamoDB status, and no Postgres heartbeat write.
+    PASS: demo frontend, same-origin guard, both NDJSON tool runs, one-time approval and verified local drafts.
+    PASS: full local QA (Next.js build, CORS, alarms, Amplify bridge, tool demo).
+
+How the installed skill was applied:
+  Read SKILL.md and the local backend-local-run.md, backend-local-dev-server.md,
+  and backend-auth-grants-rls.md references. Followed their checks for the
+  existing full-stack project, the frontend started by the local CLI,
+  error-level RLS lint and account isolation through the application.
+  Reviewed amplify.jsonc for the Next.js adapter and email/password backend,
+  checked the monitor migration's row-level security and scoped grants,
+  then exercised the local stack and owner-only behavior with npm run qa.
+  The project's English README now records the reproduction workflow.
+
+Local test boundary:
+  AWS config and credentials were isolated for runtime validation, telemetry
+  disabled, and QA forced the offline model substitute. Mail stayed in Mailpit.
+  No cloud deployment or production configuration was tested.

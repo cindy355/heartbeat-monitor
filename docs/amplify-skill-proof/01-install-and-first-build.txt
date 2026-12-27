@@ -1,0 +1,23 @@
+December 15, 2026 (Asia/Taipei) | selected local evidence
+
+Install command recorded in the original build task:
+  aws agent-toolkit add-skill --skill-name aws-amplify
+
+Original installation output, Codex line only:
+  Installed aws-amplify (v3) to Codex [separator omitted] [home]/.agents/skills/.
+
+Original local-run evidence, selected output:
+  Local backend is already running
+  ✓ Ready in 1597ms
+
+Original smoke-test evidence, selected output:
+  Dummy bot ping: HTTP 204. Stored timestamp: 2026-12-14T19:23:33.617131+00:00
+
+Source filenames from the local evidence folder outside the repository:
+  01-install-amplify-skill.txt
+  05-local-run-verified.txt
+  06-ping-smoke-test.txt
+
+The excerpts omit machine paths, connection details and output for other
+coding agents. The smoke-test timestamp is in UTC. Installation, local
+startup and a dummy bot's successful heartbeat are the evidenced events.

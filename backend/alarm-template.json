@@ -1,0 +1,404 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "Heartbeat Monitor AWS alarm companion for Amplify Gen 3",
+  "Parameters": {
+    "ControlSecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "MinLength": 32
+    },
+    "SmtpHost": {
+      "Type": "String",
+      "Default": "mail.smtp2go.com"
+    },
+    "SmtpPort": {
+      "Type": "String",
+      "Default": "587"
+    },
+    "SmtpFrom": {
+      "Type": "String"
+    },
+    "SmtpUsername": {
+      "Type": "String",
+      "NoEcho": true
+    },
+    "SmtpPassword": {
+      "Type": "String",
+      "NoEcho": true
+    }
+  },
+  "Resources": {
+    "MonitorTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "key",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "key",
+            "KeyType": "HASH"
+          }
+        ],
+        "BillingMode": "PROVISIONED",
+        "ProvisionedThroughput": {
+          "ReadCapacityUnits": 10,
+          "WriteCapacityUnits": 10
+        }
+      }
+    },
+    "HeartbeatScheduleGroup": {
+      "Type": "AWS::Scheduler::ScheduleGroup",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-heartbeat"
+        }
+      }
+    },
+    "SchedulerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::GetAtt": [
+                      "HeartbeatScheduleGroup",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "InvokeOnlyHeartbeatAlarm",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "lambda:InvokeFunction",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-alarm"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "IngressRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "HeartbeatRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "MonitorTable",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "scheduler:CreateSchedule",
+                    "scheduler:GetSchedule",
+                    "scheduler:DeleteSchedule"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${HeartbeatScheduleGroup}/hb-*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "SchedulerRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "scheduler.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-ingress:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "AlarmRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "HeartbeatRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "MonitorTable",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "scheduler:CreateSchedule",
+                    "scheduler:GetSchedule",
+                    "scheduler:DeleteSchedule"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${HeartbeatScheduleGroup}/hb-*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "SchedulerRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "scheduler.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-alarm:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "IngressFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-ingress"
+        },
+        "CodeUri": ".",
+        "Handler": "alarm/lambda.ingress",
+        "Runtime": "nodejs22.x",
+        "MemorySize": 128,
+        "Timeout": 50,
+        "Role": {
+          "Fn::GetAtt": [
+            "IngressRole",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Variables": {
+            "MONITOR_TABLE": {
+              "Ref": "MonitorTable"
+            },
+            "SCHEDULE_GROUP": {
+              "Ref": "HeartbeatScheduleGroup"
+            },
+            "ALARM_ARN": {
+              "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-alarm"
+            },
+            "SCHEDULER_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "SchedulerRole",
+                "Arn"
+              ]
+            },
+            "SMTP_HOST": {
+              "Ref": "SmtpHost"
+            },
+            "SMTP_PORT": {
+              "Ref": "SmtpPort"
+            },
+            "SMTP_FROM": {
+              "Ref": "SmtpFrom"
+            },
+            "SMTP_USERNAME": {
+              "Ref": "SmtpUsername"
+            },
+            "SMTP_PASSWORD": {
+              "Ref": "SmtpPassword"
+            },
+            "CONTROL_SECRET": {
+              "Ref": "ControlSecret"
+            }
+          }
+        },
+        "FunctionUrlConfig": {
+          "AuthType": "NONE"
+        }
+      }
+    },
+    "AlarmFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-alarm"
+        },
+        "CodeUri": ".",
+        "Handler": "alarm/lambda.scheduled",
+        "Runtime": "nodejs22.x",
+        "MemorySize": 128,
+        "Timeout": 50,
+        "Role": {
+          "Fn::GetAtt": [
+            "AlarmRole",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Variables": {
+            "MONITOR_TABLE": {
+              "Ref": "MonitorTable"
+            },
+            "SCHEDULE_GROUP": {
+              "Ref": "HeartbeatScheduleGroup"
+            },
+            "ALARM_ARN": {
+              "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-alarm"
+            },
+            "SCHEDULER_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "SchedulerRole",
+                "Arn"
+              ]
+            },
+            "SMTP_HOST": {
+              "Ref": "SmtpHost"
+            },
+            "SMTP_PORT": {
+              "Ref": "SmtpPort"
+            },
+            "SMTP_FROM": {
+              "Ref": "SmtpFrom"
+            },
+            "SMTP_USERNAME": {
+              "Ref": "SmtpUsername"
+            },
+            "SMTP_PASSWORD": {
+              "Ref": "SmtpPassword"
+            }
+          }
+        }
+      }
+    },
+    "IngressLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-ingress"
+        },
+        "RetentionInDays": 3
+      }
+    },
+    "AlarmLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-alarm"
+        },
+        "RetentionInDays": 3
+      }
+    }
+  },
+  "Outputs": {
+    "IngressUrl": {
+      "Value": {
+        "Fn::GetAtt": [
+          "IngressFunctionUrl",
+          "FunctionUrl"
+        ]
+      }
+    }
+  }
+}
