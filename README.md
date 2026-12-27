@@ -19,7 +19,7 @@ aws amplifygen3 local run
 
 Open the frontend URL printed by the CLI. Create an account with a fictional address and, if asked, verify it in local Mailpit. Create a monitor and send its first heartbeat using the command from its card. Keep the heartbeat URL private.
 
-1. Configure the agent to send a GET heartbeat every 30 minutes by default. A new monitor allows an additional five-minute grace period. Monitor settings accept shorter intervals for controlled local testing.
+1. Configure the agent to send a GET heartbeat every 60 minutes by default. A new monitor allows an additional five-minute grace period. Existing monitors keep their configured intervals. Monitor settings accept shorter intervals for controlled local testing.
 2. To report a human dependency, send a JSON POST to the same heartbeat URL with `{"status":"waiting_approval"}` or `{"status":"waiting_action"}`. Continue checking in while waiting. The first waiting report starts a 24-hour deadline. When work resumes, POST `{"status":"running"}`. A plain heartbeat preserves the current waiting report and its deadline.
 3. Select **建立公開連結** to share a monitor’s name, status, and last check-in with anyone holding the link. **撤回公開連結** disables it. Turning sharing on again generates a fresh link. The example at `/status` is accessible without sign-in.
 
@@ -36,8 +36,10 @@ npm run qa
 
 The suite builds Next.js and checks Amplify sign-in boundaries, Postgres monitor events, Mailpit delivery, public sharing, local alarm scheduling and the demo. It accepts loopback services. Set `AWS_CLI_PATH` if the CLI executable is outside PATH.
 
+The hosted demo includes a simulated inbox. Live alert delivery requires a verified mail sender and an enabled scanner.
+
 ## Amplify Basic and release
 
-The [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) covers the 100 BCU-hour backend allowance, CloudWatch settings, and judging-period availability. The hosted demo includes a simulated inbox. Live alert delivery requires a verified mail sender and an enabled scanner. The local QA suite delivers alerts to Mailpit. [Amplify pricing and spend limits](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
+The [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) covers the 100 BCU-hour backend allowance and CloudWatch settings. One hourly check-in over a 31-day month is estimated at 31–62 BCU-hours with five active minutes per check-in at 0.5–1 BCU. Sign-ins, extra check-ins and other branches also consume the shared allowance. Follow the [judging-period availability checklist](docs/JUDGING_KEEPALIVE.md) to verify the live backend each week. [Amplify pricing and spend limits](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
 
 [AWS Agent Toolkit skill evidence](docs/amplify-skill-proof/README.md) · [Demo script](docs/DEMO_SCRIPT.md) · [MIT License](LICENSE)

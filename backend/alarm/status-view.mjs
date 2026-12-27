@@ -1,6 +1,6 @@
 import { classifyMonitor } from './monitor-state.mjs';
 
-export const heartbeatIntervalMinutes = 30;
+export const heartbeatIntervalMinutes = 60;
 
 export function dashboardStatus(row, alarmEnabled, now) {
   if (alarmEnabled && row.alarmUnavailable) return { status: 'unavailable' };

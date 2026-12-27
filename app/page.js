@@ -2,6 +2,7 @@
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { useEffect, useState } from 'react';
 import { MonitorDashboard, TimingFields } from './monitor-dashboard.js';
+import { heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
 import styles from './dashboard.module.css';
 
 const url = process.env.AMPLIFY_BACKEND_URL;
@@ -174,7 +175,7 @@ export default function Page() {
         }} />
       <section className={styles.panel}>
         <h2>建立監控</h2>
-        <p className={styles.description}>建議每 30 分鐘打卡一次，另留 5 分鐘寬限。請在 agent 也設好同樣的頻率。Amplify Basic 每個後端每月有 100 BCU-hours，頻繁打卡或輪詢會讓資料庫難以休眠，並加快消耗額度。</p>
+        <p className={styles.description}>新監控預設每 {heartbeatIntervalMinutes} 分鐘打卡一次，另留 5 分鐘寬限。請在 agent 設定相同頻率。Amplify Basic 每個後端每月有 100 BCU-hours，頻繁打卡或輪詢會加快消耗額度。</p>
         <form onSubmit={onCreate}>
           <label>名稱<input name="name" required maxLength={100} /></label>
           <TimingFields />

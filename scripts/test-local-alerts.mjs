@@ -179,7 +179,7 @@ console.log('PASS: the wait limit expires with fresh heartbeats and only an expl
 
 const shared = checked(await owner.from('monitors').insert({ name: 'Inventory agent ' + tag })
   .select('id,ping_token,interval_minutes,grace_minutes,public_id').single());
-assert.equal(shared.interval_minutes, 30);
+assert.equal(shared.interval_minutes, 60);
 assert.equal(shared.grace_minutes, 5);
 assert.equal(shared.public_id, null);
 const publicId = randomUUID();
@@ -202,4 +202,4 @@ for (const privateValue of [shared.id, shared.ping_token, email, 'waiting_action
 }
 checked(await owner.from('monitors').update({ public_id: null }).eq('id', shared.id).select('id').single());
 assert.equal((await publicPage()).status, 404);
-console.log('PASS: 30-minute default and public opt-in, owner isolation, safe projection and immediate revocation.');
+console.log('PASS: 60-minute default with 5-minute grace, public opt-in, owner isolation, safe projection and immediate revocation.');
