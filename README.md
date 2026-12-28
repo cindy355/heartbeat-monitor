@@ -38,6 +38,12 @@ The suite builds Next.js and checks Amplify sign-in boundaries, Postgres monitor
 
 The hosted demo includes a simulated inbox. Live alert delivery requires a verified mail sender and an enabled scanner.
 
+## SES delivery verification
+
+On 2026-12-27 at 11:05:50 UTC, a one-time verification run sent one Traditional Chinese and English timeout alert from the production backend outbox through Amazon SES in sandbox mode. CloudWatch recorded `Send=1` and `Delivery=1`, confirming handoff to the recipient's mail server. A draft SES production access request is ready. The December 2026 usage check reported **0.55 BCU-hours** on the **US$0** free plan.
+
+[Redacted SES send evidence](docs/evidence/submission-ses-send-redacted.jpg)
+
 ## Amplify Basic and release
 
 The [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) covers the 100 BCU-hour backend allowance and CloudWatch settings. One hourly check-in over a 31-day month is estimated at 31–62 BCU-hours with five active minutes per check-in at 0.5–1 BCU. Sign-ins, extra check-ins and other branches also consume the shared allowance. Follow the [judging-period availability checklist](docs/JUDGING_KEEPALIVE.md) to verify the live backend each week. [Amplify pricing and spend limits](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
