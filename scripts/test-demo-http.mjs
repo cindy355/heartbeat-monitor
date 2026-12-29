@@ -11,10 +11,10 @@ assert.equal(page.status, 200);
 assert.match(await page.text(), /Wake the unfinished work/);
 const cycle = await fetch(new URL('/demo', url));
 assert.equal(cycle.status, 200);
-assert.match(await cycle.text(), /一鍵模擬掛掉與恢復/);
+assert.match(await cycle.text(), /Simulate a missed check-in and recovery/);
 const sampleStatus = await fetch(new URL('/status', url));
 assert.equal(sampleStatus.status, 200);
-assert.match(await sampleStatus.text(), /公開狀態頁範例/);
+assert.match(await sampleStatus.text(), /Sample status page/);
 function post(body, origin = url.origin) {
   return fetch(endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json', origin },

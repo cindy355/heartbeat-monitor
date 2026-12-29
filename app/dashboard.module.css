@@ -120,3 +120,15 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.header nav { flex-basis: 100%; }
+.language { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.page .language button { border-color: transparent; padding-inline: 9px; }
+.page .language button[aria-pressed='true'] { border-color: #b4c5d6; background: #eaf2f9; }
+.page a.primary {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+}

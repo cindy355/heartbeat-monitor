@@ -3,10 +3,11 @@ import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { notFound } from 'next/navigation';
 import { alarmControl, alarmEndpoint } from '../../alarm-upstream.js';
 import { dashboardStatus } from '../../../backend/alarm/status-view.mjs';
+import { localizedMetadata } from '../../request-language.js';
 import { StatusPage } from '../status-page.js';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '公開狀態 · Heartbeat Monitor', robots: { index: false, follow: false } };
+export const generateMetadata = localizedMetadata('公開狀態', 'Public status page', { robots: { index: false, follow: false } });
 
 async function findStatus(id) {
   const url = process.env.AMPLIFY_BACKEND_URL;
@@ -41,7 +42,7 @@ export default async function PublicStatus({ params }) {
   try {
     monitor = await findStatus(id);
   } catch {
-    return <StatusPage monitor={{ name: '監控狀態暫時無法讀取', status: 'unavailable' }} />;
+    return <StatusPage monitor={{ status: 'unavailable' }} />;
   }
   if (!monitor) notFound();
   return <StatusPage monitor={monitor} />;

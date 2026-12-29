@@ -1,31 +1,34 @@
+'use client';
+
+import { dateTime } from '../language.mjs';
+import { PageHeader, useLanguage } from '../language-ui.js';
 import styles from '../dashboard.module.css';
 
 const statusText = {
   running: ['運行中', 'Running'],
-  waiting: ['等待人工', 'Waiting for a person'],
+  waiting: ['等待人工', 'Waiting for human action'],
   offline: ['逾時／失聯', 'Overdue'],
   first: ['等待首次打卡', 'First check-in pending'],
-  late: ['等待下次打卡', 'In the grace period'],
+  late: ['寬限期內', 'In the grace period'],
   sync: ['狀態待同步', 'Status pending sync'],
   unavailable: ['狀態暫時無法讀取', 'Status temporarily unavailable']
 };
 
 export function StatusPage({ monitor, sample = false }) {
-  const [zh, en] = statusText[monitor.status];
+  const { language, t } = useLanguage();
   const lastPing = monitor.lastPing == null ? null : new Date(monitor.lastPing).toISOString();
   return <main className={styles.page}>
-    <header className={styles.header}>
-      <h1>{sample ? '公開狀態頁範例' : '公開狀態頁'}</h1>
-      <nav className={styles.nav}><a href="/">監控首頁</a><a href="/demo">三分鐘展示</a></nav>
-    </header>
+    <PageHeader title={sample ? t('公開狀態頁範例', 'Sample status page') : t('公開狀態頁', 'Public status page')}
+      links={[['/', t('監控首頁', 'Home')], ['/demo', t('三分鐘展示', '3-minute demo')]]} />
     <section className={styles.monitor} data-state={monitor.status}>
       <div className={styles.monitorHead}>
-        <h2>{monitor.name}</h2>
-        <span className={styles.badge}>{zh}<span lang="en">{en}</span></span>
+        <h2>{sample ? t('訂單摘要助理', 'Order summary agent') : monitor.name ?? t('監控狀態', 'Monitor status')}</h2>
+        <span className={styles.badge}>{t(...statusText[monitor.status])}</span>
       </div>
-      <p className={styles.description}>最後打卡 <span lang="en">/ Last check-in</span>{' '}
-        {lastPing ? <time dateTime={lastPing}>{lastPing.slice(0, 10)} {lastPing.slice(11, 19)} UTC</time> : '—'}</p>
+      <p className={styles.description}>{t('最後打卡', 'Last check-in')}{' '}
+        {lastPing ? <time dateTime={lastPing}>{dateTime(language, lastPing, 'UTC')} UTC</time> : '—'}</p>
     </section>
-    <p className={styles.description}>{sample ? '這是虛構 agent 的公開頁範例。' : '重新整理頁面即可查看最新狀態。'}</p>
+    <p className={styles.description}>{sample ? t('這是虛構助理的公開頁範例。', 'This sample tracks a fictional agent.')
+      : t('重新整理頁面即可查看最新狀態。', 'Reload this page for the latest status.')}</p>
   </main>;
 }

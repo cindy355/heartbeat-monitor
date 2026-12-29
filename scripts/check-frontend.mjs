@@ -8,7 +8,7 @@ export async function checkFrontend(origin) {
 
   const home = await get('/');
   assert.equal(home.status, 200, 'Homepage should return HTTP 200');
-  assert.ok((await home.text()).includes('AI Agent 心跳監控'), 'Expected the Heartbeat Monitor homepage');
+  assert.ok((await home.text()).includes('Try the 3-minute demo'), 'Expected the Heartbeat Monitor homepage');
   console.log('PASS: Heartbeat Monitor homepage.');
 
   const invalidPing = await get('/api/ping/invalid');

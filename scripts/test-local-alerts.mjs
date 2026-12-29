@@ -197,7 +197,7 @@ assert.equal(shared.grace_minutes, 5);
 assert.equal(shared.public_id, null);
 const publicId = randomUUID();
 const anonymous = createClient(backend, 'hpk_v1.local');
-const publicPage = () => get(frontend + '/status/' + publicId);
+const publicPage = headers => get(frontend + '/status/' + publicId, { headers });
 assert.equal((await publicPage()).status, 404);
 assert.equal((await get(frontend + '/status/' + shared.ping_token)).status, 404);
 assert.ok((await anonymous.from('monitors').select('public_id')).error);
@@ -209,9 +209,14 @@ assert.equal(publicResponse.status, 200);
 assert.match(publicResponse.headers.get('cache-control') ?? '', /no-store/);
 const published = await publicResponse.text();
 assert.match(published, /Inventory agent/);
-assert.match(published, /Waiting for a person/);
+assert.match(published, /Waiting for human action/);
+assert.match(published, /<html lang="en"/);
+const publishedZh = await (await publicPage({ 'accept-language': 'en', cookie: 'heartbeat-language=zh-Hant' })).text();
+assert.match(publishedZh, /<html lang="zh-Hant"/);
+assert.match(publishedZh, /<title>公開狀態 · Heartbeat Monitor<\/title>/);
+assert.match(publishedZh, /等待人工/);
 for (const privateValue of [shared.id, shared.ping_token, email, 'waiting_action']) {
-  assert.ok(!published.includes(privateValue), 'Private monitor fields stay out of the public HTML and payload');
+  assert.ok(!published.includes(privateValue) && !publishedZh.includes(privateValue), 'Private monitor fields stay out of the public HTML and payload');
 }
 checked(await owner.from('monitors').update({ public_id: null }).eq('id', shared.id).select('id').single());
 assert.equal((await publicPage()).status, 404);

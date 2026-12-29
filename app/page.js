@@ -5,6 +5,7 @@ import { MonitorDashboard, TimingFields } from './monitor-dashboard.js';
 import { MonitorInbox } from './monitor-inbox.js';
 import { scheduleDashboardDeadline } from '../backend/alarm/dashboard-deadline.mjs';
 import { heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
+import { PageHeader, useFormValidation, useLanguage } from './language-ui.js';
 import styles from './dashboard.module.css';
 
 const url = process.env.AMPLIFY_BACKEND_URL;
@@ -15,11 +16,13 @@ function backend() {
 }
 
 export default function Page() {
+  const { t } = useLanguage();
+  const validation = useFormValidation();
   const [user, setUser] = useState(null);
   const [rows, setRows] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(true);
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [alarmMode, setAlarmMode] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -88,7 +91,7 @@ export default function Page() {
     setBusy(true);
     setMessage('');
     try { await action(); }
-    catch { setMessage('操作失敗，請確認服務與輸入資料後再試。'); }
+    catch { setMessage(t('操作失敗，請確認服務與輸入資料後再試。', 'Something went wrong. Check your details and try again.')); }
     finally { setBusy(false); }
   }
 
@@ -122,7 +125,7 @@ export default function Page() {
         : await auth.signIn.email({ email, password });
       if (result.error) throw result.error;
       await refresh();
-      if (register) setMessage('註冊已提交。如需驗證，請查看信箱。本機開發可使用 Mailpit。');
+      if (register) setMessage(t('註冊已提交。如需驗證，請查看信箱。本機開發可使用 Mailpit。', 'Sign-up submitted. If verification is required, check your inbox.'));
     });
   }
 
@@ -137,7 +140,7 @@ export default function Page() {
       catch { synced = false; }
     }
     await refresh();
-    setMessage(synced ? savedMessage : savedMessage + ' 鬧鐘同步失敗，請按「同步鬧鐘」重試。');
+    setMessage(synced ? savedMessage : savedMessage + t(' 鬧鐘同步失敗，請按「同步鬧鐘」重試。', ' Alarm sync failed. Select “Sync alarm” to try again.'));
   }
 
   function onCreate(event) {
@@ -152,7 +155,7 @@ export default function Page() {
       }).select('id').single();
       if (result.error) throw result.error;
       formEl.reset();
-      await syncAndRefresh(result.data.id, '監控已建立。');
+      await syncAndRefresh(result.data.id, t('監控已建立。', 'Monitor created.'));
     });
   }
 
@@ -163,64 +166,65 @@ export default function Page() {
   }
 
   return <main className={styles.page}>
-    <header className={styles.header}>
-      <h1>AI Agent 心跳監控</h1>
-      <nav className={styles.nav}><a href="/demo">三分鐘展示</a><a href="/status">公開狀態範例</a></nav>
-    </header>
-    <section className={styles.hero}>
-      <h2>AI 助理突然沒消息，下一步怎麼做？</h2>
-      <p>給管理 AI agent 的非工程師。助理有打卡、正在等你批准時，顯示「等待人工」。打卡中斷超過期限時，顯示「逾時」，並告訴你最後收到什麼回報、接下來該查哪裡。</p>
-      <p className={styles.comparison}>Healthchecks.io 以排程工作打卡為核心。Heartbeat Monitor 專為 AI agent 靜默停擺設計，把人工待辦、失聯與恢復整理成中英文白話通知。</p>
-    </section>
+    <PageHeader title={t('AI 助理心跳監控', 'Heartbeat Monitor')}
+      links={[[ '/demo', t('三分鐘展示', '3-minute demo') ], [ '/status', t('公開狀態範例', 'Sample status page') ]]} />
+    {!user && <section className={styles.hero}>
+      <h2>{t('看得出 AI 助理是在等你，還是已經失聯', 'Know when an AI agent goes quiet')}</h2>
+      <p>{t('給管理 AI 助理的營運人員與團隊主管。心跳打卡能讓你分辨助理是在等人批准，還是已經逾時失聯，並查看最後回報與下一步。',
+        'For operations teams and managers who rely on AI agents. Check-ins tell you whether an agent is waiting for approval or has missed its deadline. See its last report and what to check next.')}</p>
+      <a className={styles.primary} href="/demo">{t('試玩三分鐘展示', 'Try the 3-minute demo')}</a>
+    </section>}
     {message && <p role="status" className={styles.message}>{message}</p>}
-    {!url || !key ? <p>請先啟動 Amplify Gen 3 本機後端。啟動方式見 README。</p> : user ? <>
+    {!url || !key ? <p>{t('服務暫時無法使用，請稍後再試。', 'The service is temporarily unavailable. Please try again later.')}</p> : user ? <>
       <div className={styles.account}>
         <span>{user.email}</span>
         <button disabled={busy} onClick={() => run(async () => {
           const result = await backend().auth.signOut();
           if (result.error) throw result.error;
           await refresh();
-        })}>登出</button>
+        })}>{t('登出', 'Sign out')}</button>
       </div>
       <MonitorDashboard {...{ rows, now, alarmMode, busy }} onRefresh={() => run(refresh)}
         onSync={id => run(async () => {
           await alarmRequest('register', id, await alarmToken());
           await refresh();
         })}
-        onSaveTiming={(id, form) => run(() => saveMonitor(id, timing(form), '逾時門檻已儲存。'))}
-        onEnableAlerts={id => run(() => saveMonitor(id, { alert_email: user.email }, '已啟用警報。'))}
+        onSaveTiming={(id, form) => run(() => saveMonitor(id, timing(form), t('逾時門檻已儲存。', 'Check-in timing saved.')))}
+        onEnableAlerts={id => run(() => saveMonitor(id, { alert_email: user.email }, t('已啟用警報。', 'Alerts enabled.')))}
         onShare={row => run(async () => {
           const { error } = await backend().from('monitors')
             .update({ public_id: row.public_id ? null : crypto.randomUUID() })
             .eq('id', row.id).select('id').single();
           if (error) throw error;
           await refresh();
-          setMessage(row.public_id ? '公開連結已撤回。' : '公開連結已建立。');
+          setMessage(row.public_id ? t('公開連結已撤回。', 'Public link revoked.') : t('公開連結已建立。', 'Public link created.'));
         })}
         onCopy={async ping => {
-          try { await navigator.clipboard.writeText(ping); setMessage('已複製打卡網址。'); }
-          catch { setMessage('無法使用剪貼簿，請手動複製網址。'); }
+          try { await navigator.clipboard.writeText(ping); setMessage(t('已複製打卡網址。', 'Check-in URL copied.')); }
+          catch { setMessage(t('無法使用剪貼簿，請手動複製網址。', 'Clipboard unavailable. Copy the URL manually.')); }
         }}>
         {snapshot && <MonitorInbox alerts={snapshot.alerts} />}
       </MonitorDashboard>
       <section className={styles.panel}>
-        <h2>建立監控</h2>
-        <p className={styles.description}>新監控預設每 {heartbeatIntervalMinutes} 分鐘打卡一次，另留 5 分鐘寬限。請在 agent 設定相同頻率。Amplify Basic 每個後端每月有 100 BCU-hours，頻繁打卡或輪詢會加快消耗額度。</p>
-        <form onSubmit={onCreate}>
-          <label>名稱<input name="name" required maxLength={100} /></label>
+        <h2>{t('建立監控', 'Create a monitor')}</h2>
+        <p className={styles.description}>{t(
+          '新監控預設每 ' + heartbeatIntervalMinutes + ' 分鐘打卡一次，另留 5 分鐘寬限。請在助理設定相同頻率。',
+          'New monitors expect a check-in every ' + heartbeatIntervalMinutes + ' minutes, with a 5-minute grace period. Set your agent to check in at the same interval.') }</p>
+        <form {...validation} onSubmit={onCreate}>
+          <label>{t('名稱', 'Name')}<input name="name" required maxLength={100} /></label>
           <TimingFields />
-          <button disabled={busy}>建立</button>
+          <button disabled={busy}>{t('建立', 'Create monitor')}</button>
         </form>
       </section>
-    </> : <section className={styles.panel}>
-      <h2>{register ? '建立帳號' : '登入'}</h2>
-      <form onSubmit={onAuth}>
-        {register && <label>名稱<input name="name" autoComplete="name" required /></label>}
-        <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-        <label>密碼<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={8} required /></label>
-        <button disabled={busy}>{register ? '註冊' : '登入'}</button>
+    </> : <section className={styles.panel} id="account">
+      <h2>{register ? t('建立帳號', 'Create an account') : t('登入', 'Sign in')}</h2>
+      <form {...validation} onSubmit={onAuth}>
+        {register && <label>{t('名稱', 'Name')}<input name="name" autoComplete="name" required /></label>}
+        <label>{t('電子郵件', 'Email address')}<input name="email" type="email" autoComplete="email" required /></label>
+        <label>{t('密碼', 'Password')}<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={8} required /></label>
+        <button disabled={busy}>{register ? t('註冊', 'Sign up') : t('登入', 'Sign in')}</button>
       </form>
-      <button disabled={busy} onClick={() => setRegister(!register)}>{register ? '已有帳號' : '建立帳號'}</button>
+      <button disabled={busy} onClick={() => setRegister(!register)}>{register ? t('已有帳號', 'I already have an account') : t('建立帳號', 'Create an account')}</button>
     </section>}
   </main>;
 }

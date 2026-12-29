@@ -24,7 +24,10 @@ export async function demoHeartbeatCycle() {
   const scheduler = timerScheduler({ clock: () => now, invoke: event => service.alarm(event) });
   service = alarmService({
     store, scheduler, clock: () => now,
-    sendMail: async (monitor, event) => { messages.push({ kind: event.kind, ...alertMessage(monitor, event) }); }
+    sendMail: async (monitor, event) => {
+      const { kind, lastPing, report, reason, seconds } = event;
+      messages.push({ kind, event: { kind, lastPing, report, reason, seconds }, ...alertMessage(monitor, event) });
+    }
   });
 
   async function snapshot(stage) {

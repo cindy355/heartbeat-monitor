@@ -108,7 +108,7 @@ try {
   };
 
   run(['node_modules/next/dist/bin/next', 'build'], testEnv);
-  run(['--test', 'scripts/test-monitor-state.mjs', 'scripts/test-dashboard-deadline.mjs'], testEnv);
+  run(['--test', 'scripts/test-monitor-state.mjs', 'scripts/test-dashboard-deadline.mjs', 'scripts/test-language.mjs'], testEnv);
   run(['scripts/test-local-alerts.mjs'], testEnv);
   run(['--test', 'scripts/test-aws-alarm.mjs'], testEnv);
   run(['--test', 'scripts/test-demo.mjs'], testEnv);
@@ -130,6 +130,7 @@ try {
     new URL(bridge).port], { ...testEnv, ...demoEnv, HEARTBEAT_ALARM_URL: ingress, HEARTBEAT_CONTROL_SECRET: secret });
   await ready(next, bridge + '/api/alarm-monitor');
   run(['scripts/test-alarm-bridge.mjs'], { ...testEnv, HEARTBEAT_TEST_FRONTEND: bridge });
+  run(['scripts/test-language-http.mjs'], { HEARTBEAT_TEST_FRONTEND: bridge });
   run(['scripts/test-demo-http.mjs'], { ...demoEnv, HEARTBEAT_TEST_FRONTEND: bridge });
   console.log('PASS: full local QA (Next.js build, dashboard states, bilingual mail, CORS, alarms, Amplify bridge, tool demo).');
 } catch (error) {
