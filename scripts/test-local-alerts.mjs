@@ -77,7 +77,13 @@ try {
     'Check the frontend, backend and Mailpit from aws amplifygen3 local run.', { cause: error });
 }
 const owner = await account(email);
-const other = await account('other-' + tag + '@example.com');
+const other = createClient(backend, 'hpk_v1.local');
+const visitor = { email: 'other-' + tag + '@example.com', password: randomUUID() + 'aA1!' };
+checked(await other.auth.signUp.email({ ...visitor, name: 'Synthetic visitor' }));
+assert.ok(checked(await other.auth.getSession()).session, 'Public signup should immediately issue a session');
+checked(await other.auth.signOut());
+checked(await other.auth.signIn.email(visitor));
+checked(await other.from('monitors').insert({ name: 'Visitor fixture ' + tag }).select('id').single());
 const service = createClient(backend, { awsCredentialsProvider: async () => ({
   accessKeyId: 'local', secretAccessKey: 'local'
 }) });
@@ -92,6 +98,13 @@ const ping = async (token, report) => (await get(frontend + '/api/ping/' + token
 const outboxKinds = async () => checked(await service.from('monitor_alerts').select('kind')
   .eq('monitor_id', monitor.id).order('created_at')).map(row => row.kind);
 const updateFixture = async (id, patch) => checked(await service.from('monitors').update(patch).eq('id', id));
+async function simulateEarlierWaitingPing(id, elapsedMs) {
+  const earlier = new Date(Date.now() - elapsedMs).toISOString();
+  await updateFixture(id, { last_ping_at: earlier });
+  // Backdate the test's waiting notification along with its check-in so their timeline agrees.
+  checked(await service.from('monitor_alerts').update({ last_ping_at: earlier, created_at: earlier })
+    .eq('monitor_id', id).eq('kind', 'waiting'));
+}
 const scanConcurrently = () => Promise.all(Array.from({ length: 4 }, async () =>
   checked(await service.rpc('detect_offline_monitors'))));
 assert.equal(await ping('0'.repeat(32)), 404);
@@ -121,7 +134,7 @@ assert.ok(waiting.wait_until);
 assert.equal(await ping(monitor.ping_token), 204);
 assert.equal((await read()).wait_until, waiting.wait_until);
 // Move only this synthetic bot's check-in back to exercise a timing change without sleeping.
-await updateFixture(monitor.id, { last_ping_at: new Date(Date.now() - 120_000).toISOString() });
+await simulateEarlierWaitingPing(monitor.id, 120_000);
 await scanConcurrently();
 assert.equal((await read()).offline_since, null);
 assert.deepEqual(await outboxKinds(), ['waiting']);
@@ -203,3 +216,58 @@ for (const privateValue of [shared.id, shared.ping_token, email, 'waiting_action
 checked(await owner.from('monitors').update({ public_id: null }).eq('id', shared.id).select('id').single());
 assert.equal((await publicPage()).status, 404);
 console.log('PASS: 60-minute default with 5-minute grace, public opt-in, owner isolation, safe projection and immediate revocation.');
+
+async function dashboard(client) {
+  const { token } = checked(await client.auth.token());
+  const response = await get(frontend + '/api/monitor-dashboard', {
+    method: 'POST', headers: { authorization: 'Bearer ' + token }
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  return response.json();
+}
+
+const inboxName = 'Inbox fixture ' + tag;
+const inboxMonitor = checked(await owner.from('monitors').insert({
+  name: inboxName, interval_minutes: 1, grace_minutes: 0
+}).select('id,ping_token').single());
+const ownAlerts = data => data.alerts.filter(alert => alert.monitor_name === inboxName).reverse();
+const kinds = data => ownAlerts(data).map(alert => alert.kind);
+assert.equal((await get(frontend + '/api/monitor-dashboard', { method: 'POST' })).status, 401);
+assert.ok((await other.rpc('monitor_dashboard', { target_owner: 'anything' })).error);
+assert.equal(await ping(inboxMonitor.ping_token, 'waiting_action'), 204);
+assert.deepEqual(kinds(await dashboard(owner)), ['waiting']);
+assert.deepEqual(kinds(await dashboard(other)), []);
+
+await simulateEarlierWaitingPing(inboxMonitor.id, 61_000);
+assert.deepEqual(kinds(await dashboard(other)), []);
+assert.equal((await read(inboxMonitor.id)).offline_since, null, 'Only the owner can scan this monitor from the inbox');
+const snapshots = await Promise.all(Array.from({ length: 4 }, () => dashboard(owner)));
+for (const snapshot of snapshots) {
+  assert.deepEqual(kinds(snapshot), ['waiting', 'offline']);
+  assert.ok(snapshot.rows.find(row => row.id === inboxMonitor.id).offline_since);
+  const offline = ownAlerts(snapshot).at(-1);
+  assert.equal(offline.last_report, 'waiting_action');
+  assert.equal(offline.reason, 'heartbeat_missing');
+  assert.ok(offline.last_ping_at);
+  assert.ok(!('recipient' in offline));
+}
+assert.equal(await ping(inboxMonitor.ping_token, 'running'), 204);
+assert.equal(await ping(inboxMonitor.ping_token, 'running'), 204);
+assert.deepEqual(kinds(await dashboard(owner)), ['waiting', 'offline', 'recovered']);
+
+const missed = checked(await owner.from('monitors').insert({
+  name: inboxName + ' missed', interval_minutes: 1, grace_minutes: 0
+}).select('id,ping_token').single());
+assert.equal(await ping(missed.ping_token, 'running'), 204);
+await updateFixture(missed.id, { last_ping_at: new Date(Date.now() - 61_000).toISOString() });
+assert.deepEqual(await Promise.all(Array.from({ length: 4 }, () => ping(missed.ping_token, 'running'))),
+  [204, 204, 204, 204]);
+const backfilled = (await dashboard(owner)).alerts.filter(alert => alert.monitor_name === inboxName + ' missed');
+assert.deepEqual(backfilled.map(alert => alert.kind), ['recovered', 'offline']);
+assert.equal(backfilled[1].last_report, 'running');
+assert.deepEqual((await dashboard(other)).alerts, []);
+assert.deepEqual(kinds(await dashboard(other)), []);
+scan();
+assert.equal((await inbox()).length, 3, 'Inbox-only events should never be mailed');
+console.log('PASS: authenticated inbox, owner isolation, concurrent refresh and ping, and missed-incident backfill.');

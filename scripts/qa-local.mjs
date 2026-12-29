@@ -108,7 +108,7 @@ try {
   };
 
   run(['node_modules/next/dist/bin/next', 'build'], testEnv);
-  run(['--test', 'scripts/test-monitor-state.mjs'], testEnv);
+  run(['--test', 'scripts/test-monitor-state.mjs', 'scripts/test-dashboard-deadline.mjs'], testEnv);
   run(['scripts/test-local-alerts.mjs'], testEnv);
   run(['--test', 'scripts/test-aws-alarm.mjs'], testEnv);
   run(['--test', 'scripts/test-demo.mjs'], testEnv);

@@ -38,7 +38,7 @@ export function TimingFields({ interval = heartbeatIntervalMinutes, grace = 5 })
   </div>;
 }
 
-export function MonitorDashboard({ rows, now, alarmMode, busy, onRefresh, onSync, onSaveTiming, onEnableAlerts, onCopy, onShare }) {
+export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefresh, onSync, onSaveTiming, onEnableAlerts, onCopy, onShare }) {
   const monitors = rows.map(row => ({ row, ...dashboardStatus(row, alarmMode?.enabled, now) }));
   monitors.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   const counts = Object.fromEntries(order.map(status => [status, 0]));
@@ -58,6 +58,7 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, onRefresh, onSync
           </li>)}
       </ul>
     </section>
+    {children}
     <section aria-labelledby="my-monitors">
       <div className={styles.sectionHead}><h2 id="my-monitors">我的監控</h2></div>
       {!rows.length && <p>目前沒有監控。</p>}
@@ -96,7 +97,7 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, onRefresh, onSync
               </dl>
               {alarmMode?.enabled && status !== 'sync' &&
                 <button type="button" disabled={busy} onClick={() => onSync(row.id)}>同步鬧鐘</button>}
-              {!row.alert_email && <button type="button" disabled={busy} onClick={() => onEnableAlerts(row.id)}>用登入信箱接收警報</button>}
+              {alarmMode?.enabled && !row.alert_email && <button type="button" disabled={busy} onClick={() => onEnableAlerts(row.id)}>用登入信箱接收警報</button>}
               <form onSubmit={event => { event.preventDefault(); onSaveTiming(row.id, new FormData(event.currentTarget)); }}>
                 <TimingFields key={row.settings_version} interval={row.interval_minutes} grace={row.grace_minutes} />
                 <button disabled={busy}>儲存逾時門檻</button>

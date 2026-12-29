@@ -115,3 +115,8 @@
 .notice { margin-top: 10px; border: 1px solid #d5dfe9; background: #f8fafc; padding: 9px 12px; border-radius: 8px; }
 .notice summary { cursor: pointer; font-weight: 650; }
 .notice pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .9rem; }
+
+.alertText {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

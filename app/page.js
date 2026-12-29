@@ -1,7 +1,9 @@
 'use client';
 import { createClient } from '@aws-amplifygen3/backend-client-js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MonitorDashboard, TimingFields } from './monitor-dashboard.js';
+import { MonitorInbox } from './monitor-inbox.js';
+import { scheduleDashboardDeadline } from '../backend/alarm/dashboard-deadline.mjs';
 import { heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
 import styles from './dashboard.module.css';
 
@@ -20,6 +22,8 @@ export default function Page() {
   const [register, setRegister] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [alarmMode, setAlarmMode] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const checkedSnapshot = useRef(null);
 
   async function alarmRequest(action, id, token) {
     const response = await fetch('/api/alarm-monitor', {
@@ -38,23 +42,39 @@ export default function Page() {
     return result.data.token;
   }
 
+  async function refreshInbox() {
+    const response = await fetch('/api/monitor-dashboard', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + await alarmToken() }
+    });
+    if (!response.ok) throw new Error('Cannot refresh the inbox');
+    const data = await response.json();
+    setRows(data.rows);
+    setSnapshot({ ...data, receivedAt: Date.now() });
+  }
+
   async function refresh() {
     const { data: { session }, error } = await backend().auth.getSession();
     if (error) throw error;
     setUser(session?.user ?? null);
-    setRows([]);
-    if (!session?.user) return;
+    if (!session?.user) {
+      setRows([]);
+      setSnapshot(null);
+      return;
+    }
+    const response = await fetch('/api/alarm-monitor', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Cannot check alarm configuration');
+    const mode = await response.json();
+    setAlarmMode(mode);
+    if (!mode.enabled) return refreshInbox();
+    setSnapshot(null);
     const result = await backend().from('monitors').select(
       'id,name,ping_token,last_ping_at,created_at,interval_minutes,grace_minutes,alert_email,' +
       'last_report,wait_until,offline_since,offline_reason,settings_version,public_id'
     ).order('name');
     if (result.error) throw result.error;
-    const response = await fetch('/api/alarm-monitor', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Cannot check alarm configuration');
-    const mode = await response.json();
-    setAlarmMode(mode);
     let monitors = result.data ?? [];
-    if (mode.enabled && monitors.length) {
+    if (monitors.length) {
       const token = await alarmToken();
       monitors = await Promise.all(monitors.map(async row => {
         try { return { ...row, alarm: await alarmRequest('status', row.id, token) }; }
@@ -81,6 +101,14 @@ export default function Page() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!user || busy || !snapshot || checkedSnapshot.current === snapshot) return;
+    return scheduleDashboardDeadline(snapshot, () => {
+      checkedSnapshot.current = snapshot;
+      void run(refreshInbox);
+    });
+  }, [user, busy, snapshot]);
 
   function onAuth(event) {
     event.preventDefault();
@@ -119,7 +147,7 @@ export default function Page() {
     void run(async () => {
       const result = await backend().from('monitors').insert({
         name: String(form.get('name')).trim(),
-        alert_email: user.email,
+        ...(alarmMode?.enabled ? { alert_email: user.email } : {}),
         ...timing(form)
       }).select('id').single();
       if (result.error) throw result.error;
@@ -172,7 +200,9 @@ export default function Page() {
         onCopy={async ping => {
           try { await navigator.clipboard.writeText(ping); setMessage('已複製打卡網址。'); }
           catch { setMessage('無法使用剪貼簿，請手動複製網址。'); }
-        }} />
+        }}>
+        {snapshot && <MonitorInbox alerts={snapshot.alerts} />}
+      </MonitorDashboard>
       <section className={styles.panel}>
         <h2>建立監控</h2>
         <p className={styles.description}>新監控預設每 {heartbeatIntervalMinutes} 分鐘打卡一次，另留 5 分鐘寬限。請在 agent 設定相同頻率。Amplify Basic 每個後端每月有 100 BCU-hours，頻繁打卡或輪詢會加快消耗額度。</p>

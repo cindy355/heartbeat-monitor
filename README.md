@@ -23,7 +23,13 @@ Open the frontend URL printed by the CLI. Create an account with a fictional add
 2. To report a human dependency, send a JSON POST to the same heartbeat URL with `{"status":"waiting_approval"}` or `{"status":"waiting_action"}`. Continue checking in while waiting. The first waiting report starts a 24-hour deadline. When work resumes, POST `{"status":"running"}`. A plain heartbeat preserves the current waiting report and its deadline.
 3. Select **建立公開連結** to share a monitor’s name, status, and last check-in with anyone holding the link. **撤回公開連結** disables it. Turning sharing on again generates a fresh link. The example at `/status` is accessible without sign-in.
 
-### Alert delivery and QA
+### Dashboard inbox
+
+Sign in to see the latest 50 bilingual alerts for your monitors. The inbox records human-wait, timeout, and recovery events. Monitor alerts appear in the dashboard. **The hosted app does not automatically send alert emails.**
+
+Opening or refreshing the dashboard checks your monitors. While the dashboard is open, it makes one check at the next known deadline, with no periodic polling. A check-in also checks that monitor's previous deadline. If nobody opened the dashboard during an outage, the next check-in records both the missed timeout and the recovery. Timeout alerts appear automatically when the deadline check finds an outage. After the bot checks in again, select **更新狀態** (Refresh status) to load the recovery alert.
+
+### Local mail and QA
 
 Run `npm run alerts:local` to process the local Amplify Postgres outbox and send bilingual mail to Mailpit. The scanner defaults to one check per hour. For development, run `npm run alerts:local -- --once` to scan immediately. Concurrent scans and repeated heartbeats produce one timeout and one recovery event per incident. The outbox preserves unsent events for retry after the lease expires.
 
@@ -34,18 +40,16 @@ docker run -d --name heartbeat-dynamodb-local -p 127.0.0.1:8317:8000 amazon/dyna
 npm run qa
 ```
 
-The suite builds Next.js and checks Amplify sign-in boundaries, Postgres monitor events, Mailpit delivery, public sharing, local alarm scheduling and the demo. It accepts loopback services. Set `AWS_CLI_PATH` if the CLI executable is outside PATH.
-
-The hosted demo includes a simulated inbox. Live alert delivery requires a verified mail sender and an enabled scanner.
+The suite builds Next.js and checks Amplify sign-in boundaries, owner-only inbox access, concurrent and missed incidents, the deadline timer, Mailpit delivery, public sharing, local alarm scheduling and the demo. It accepts loopback services. Set `AWS_CLI_PATH` if the CLI executable is outside PATH.
 
 ## SES delivery verification
 
-On 2026-12-27 at 11:05:50 UTC, a one-time verification run sent one Traditional Chinese and English timeout alert from the production backend outbox through Amazon SES in sandbox mode. CloudWatch recorded `Send=1` and `Delivery=1`, confirming handoff to the recipient's mail server. A draft SES production access request is ready. The December 2026 usage check reported **0.55 BCU-hours** on the **US$0** free plan.
+On 2026-12-27 at 11:05:50 UTC, a one-time verification run sent one Traditional Chinese and English timeout alert from the production backend outbox through Amazon SES in sandbox mode. CloudWatch recorded `Send=1` and `Delivery=1`, confirming handoff to the recipient's mail server. This was a one-time test on the US$0 plan.
 
 [Redacted SES send evidence](docs/evidence/submission-ses-send-redacted.jpg)
 
 ## Amplify Basic and release
 
-The [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) covers the 100 BCU-hour backend allowance and CloudWatch settings. One hourly check-in over a 31-day month is estimated at 31–62 BCU-hours with five active minutes per check-in at 0.5–1 BCU. Sign-ins, extra check-ins and other branches also consume the shared allowance. Follow the [judging-period availability checklist](docs/JUDGING_KEEPALIVE.md) to verify the live backend each week. [Amplify pricing and spend limits](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
+The [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) covers the 100 BCU-hour backend allowance and CloudWatch settings. In a 31-day month, one hourly check-in gives 744 activity windows, or roughly 31–62 BCU-hours at five active minutes per window and 0.5–1 BCU. An always-open dashboard can add roughly one check per hour per unsynchronized deadline. For one hourly monitor, if every dashboard check creates a separate activity window, the combined estimate is 62–124 BCU-hours. At 1 BCU, one hourly monitor plus 12 isolated extra activity windows per day comes to about 93 BCU-hours in 31 days. Include all branches, sign-ins and extra check-ins in that shared allowance. AWS pauses the Basic backend when it exhausts the quota. [Amplify backend capacity](https://docs.aws.amazon.com/amplify/latest/userguide/backend-capacity.html) Follow the [judging-period availability checklist](docs/JUDGING_KEEPALIVE.md) to verify the live backend each week. [Amplify pricing and spend limits](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
 
 [AWS Agent Toolkit skill evidence](docs/amplify-skill-proof/README.md) · [Demo script](docs/DEMO_SCRIPT.md) · [MIT License](LICENSE)
