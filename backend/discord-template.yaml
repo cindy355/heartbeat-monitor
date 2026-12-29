@@ -1,0 +1,182 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Opt-in Discord alerts and authenticated heartbeat ingress
+Parameters:
+  ControlSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  VaultKey:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[A-Za-z0-9+/]{43}='
+Resources:
+  MonitorTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 20, WriteCapacityUnits: 20 }
+      AttributeDefinitions: [{ AttributeName: key, AttributeType: S }]
+      KeySchema: [{ AttributeName: key, KeyType: HASH }]
+      StreamSpecification: { StreamViewType: NEW_AND_OLD_IMAGES }
+  FailureQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  ScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub '${AWS::StackName}-discord'
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
+              ArnEquals: { 'aws:SourceArn': !GetAtt ScheduleGroup.Arn }
+      Policies:
+        - PolicyName: InvokeOnlyDiscordWorker
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-discord-worker'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt FailureQueue.Arn
+  IngressLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-discord-ingress'
+      RetentionInDays: 3
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-discord-worker'
+      RetentionInDays: 3
+  Ingress:
+    Type: AWS::Serverless::Function
+    DependsOn: IngressLogs
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-discord-ingress'
+      CodeUri: .
+      Runtime: nodejs24.x
+      Handler: alarm/discord-lambda.ingress
+      Timeout: 10
+      MemorySize: 128
+      # The bot's private bearer path authenticates each ping. Control requires a separate server secret.
+      FunctionUrlConfig: { AuthType: NONE }
+      Environment:
+        Variables:
+          DISCORD_TABLE: !Ref MonitorTable
+          DISCORD_VAULT_KEY: !Ref VaultKey
+          DISCORD_CONTROL_SECRET: !Ref ControlSecret
+      Role: !GetAtt IngressRole.Arn
+  Worker:
+    Type: AWS::Serverless::Function
+    DependsOn: WorkerLogs
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-discord-worker'
+      CodeUri: .
+      Runtime: nodejs24.x
+      Handler: alarm/discord-lambda.worker
+      Timeout: 35
+      MemorySize: 128
+      EventInvokeConfig:
+        MaximumEventAgeInSeconds: 300
+        MaximumRetryAttempts: 2
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt FailureQueue.Arn
+      Environment:
+        Variables:
+          DISCORD_TABLE: !Ref MonitorTable
+          DISCORD_VAULT_KEY: !Ref VaultKey
+          DISCORD_SCHEDULE_GROUP: !Ref ScheduleGroup
+          DISCORD_SCHEDULER_ROLE: !GetAtt SchedulerRole.Arn
+          DISCORD_WORKER_ARN: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-discord-worker'
+          DISCORD_DLQ_ARN: !GetAtt FailureQueue.Arn
+      Events:
+        MonitorChanges:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt MonitorTable.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 1
+            ParallelizationFactor: 1
+            MaximumRetryAttempts: 3
+            MaximumRecordAgeInSeconds: 900
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            DestinationConfig:
+              OnFailure:
+                Destination: !GetAtt FailureQueue.Arn
+                Type: SQS
+      Role: !GetAtt WorkerRole.Arn
+  IngressRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DiscordIngress
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-discord-ingress:log-stream:*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt MonitorTable.Arn
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DiscordWorker
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-discord-worker:log-stream:*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt MonitorTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+                Resource: !GetAtt MonitorTable.StreamArn
+              - Effect: Allow
+                Action: dynamodb:ListStreams
+                Resource: !GetAtt MonitorTable.Arn
+              - Effect: Allow
+                Action: [scheduler:CreateSchedule, scheduler:GetSchedule, scheduler:DeleteSchedule]
+                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ScheduleGroup}/hb-*'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt SchedulerRole.Arn
+                Condition:
+                  StringEquals: { 'iam:PassedToService': scheduler.amazonaws.com }
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt FailureQueue.Arn
+Outputs:
+  BotIngress:
+    Value: !GetAtt IngressUrl.FunctionUrl

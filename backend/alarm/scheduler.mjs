@@ -1,7 +1,7 @@
 import { CreateScheduleCommand, DeleteScheduleCommand, GetScheduleCommand } from '@aws-sdk/client-scheduler';
 import { createHash } from 'node:crypto';
 
-export function eventBridgeScheduler(client, { group, targetArn, roleArn }) {
+export function eventBridgeScheduler(client, { group, targetArn, roleArn, deadLetterArn }) {
   const name = id => 'hb-' + createHash('sha256').update(id).digest('hex').slice(0, 48);
   return {
     async put(id, at, event) {
@@ -13,7 +13,8 @@ export function eventBridgeScheduler(client, { group, targetArn, roleArn }) {
           ScheduleExpressionTimezone: 'UTC', FlexibleTimeWindow: { Mode: 'OFF' },
           ActionAfterCompletion: 'DELETE',
           Target: { Arn: targetArn, RoleArn: roleArn, Input: JSON.stringify(event),
-            RetryPolicy: { MaximumRetryAttempts: 3, MaximumEventAgeInSeconds: 300 } }
+            RetryPolicy: { MaximumRetryAttempts: 3, MaximumEventAgeInSeconds: 300 },
+            ...(deadLetterArn ? { DeadLetterConfig: { Arn: deadLetterArn } } : {}) }
         }));
       } catch (error) {
         if (error.name !== 'ConflictException') throw error;

@@ -25,7 +25,10 @@ export default function Page() {
   const [register, setRegister] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [alarmMode, setAlarmMode] = useState(null);
+  const [visible, setVisible] = useState(true);
   const [snapshot, setSnapshot] = useState(null);
+  const viewToken = snapshot?.discordView;
+  const expiredView = useRef(null);
   const checkedSnapshot = useRef(null);
 
   async function alarmRequest(action, id, token) {
@@ -104,14 +107,51 @@ export default function Page() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    setVisible(!document.hidden);
+    const visibilityChanged = () => {
+      setVisible(!document.hidden);
+      if (!document.hidden && user && !viewToken && !alarmMode?.enabled) void run(refreshInbox);
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => document.removeEventListener('visibilitychange', visibilityChanged);
+  }, [user, viewToken, alarmMode]);
+  useEffect(() => {
+    if (!user || !visible || !viewToken) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const update = async () => {
+      if (document.hidden || inFlight || expiredView.current === viewToken) return;
+      inFlight = true;
+      try {
+        const response = await fetch('/api/discord-view', {
+          method: 'POST', headers: { 'x-heartbeat-view': viewToken }, signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          expiredView.current = viewToken;
+          await refreshInbox();
+          return;
+        }
+        if (!response.ok) return;
+        const updates = await response.json();
+        if (!controller.signal.aborted) setRows(current => current.map(row => row.status_source === 'dynamodb' &&
+          Object.hasOwn(updates, row.id) ? { ...row, discord: updates[row.id] } : row));
+      } catch { /* The next visible update will try again. */ }
+      finally { inFlight = false; }
+    };
+    void update();
+    const timer = setInterval(update, 60_000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [user, visible, viewToken]);
 
   useEffect(() => {
-    if (!user || busy || !snapshot || checkedSnapshot.current === snapshot) return;
+    if (!visible || !user || busy || !snapshot || checkedSnapshot.current === snapshot) return;
     return scheduleDashboardDeadline(snapshot, () => {
       checkedSnapshot.current = snapshot;
       void run(refreshInbox);
     });
-  }, [user, busy, snapshot]);
+  }, [user, busy, snapshot, visible]);
 
   function onAuth(event) {
     event.preventDefault();
@@ -159,9 +199,36 @@ export default function Page() {
     });
   }
 
+  async function discordRequest(action, id, webhook) {
+    const response = await fetch('/api/discord-monitor', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await alarmToken() },
+      body: JSON.stringify({ action, id, webhook })
+    });
+    if (!response.ok) throw new Error('Discord settings unavailable');
+  }
+
+  function updateDiscord(action, id, webhook) {
+    return run(async () => {
+      try {
+        await discordRequest(action, id, webhook);
+        setMessage(action === 'test' ? t('測試通知已加入待送。', 'Test notification queued.')
+          : t('Discord 設定已更新。', 'Discord settings updated.'));
+      } finally {
+        await refreshInbox();
+      }
+    });
+  }
+
   async function saveMonitor(id, update, confirmation) {
     const result = await backend().from('monitors').update(update).eq('id', id).select('id').single();
     if (result.error) throw result.error;
+    const row = rows.find(candidate => candidate.id === id);
+    if (row?.status_source === 'dynamodb' || row?.status_source === 'discord_pending') {
+      try { await discordRequest('sync', id); }
+      finally { await refreshInbox(); }
+      setMessage(confirmation);
+      return;
+    }
     await syncAndRefresh(id, confirmation);
   }
 
@@ -184,7 +251,7 @@ export default function Page() {
           await refresh();
         })}>{t('登出', 'Sign out')}</button>
       </div>
-      <MonitorDashboard {...{ rows, now, alarmMode, busy }} onRefresh={() => run(refresh)}
+      <MonitorDashboard {...{ rows, now, alarmMode, busy }} discordOrigin={snapshot?.discordOrigin} onDiscord={updateDiscord} onRefresh={() => run(refresh)}
         onSync={id => run(async () => {
           await alarmRequest('register', id, await alarmToken());
           await refresh();
@@ -203,7 +270,11 @@ export default function Page() {
           try { await navigator.clipboard.writeText(ping); setMessage(t('已複製打卡網址。', 'Check-in URL copied.')); }
           catch { setMessage(t('無法使用剪貼簿，請手動複製網址。', 'Clipboard unavailable. Copy the URL manually.')); }
         }}>
-        {snapshot && <MonitorInbox alerts={snapshot.alerts} />}
+        {snapshot && <MonitorInbox alerts={[...snapshot.alerts, ...rows.flatMap(row => (row.discord?.events ?? [])
+          .filter(event => event.kind !== 'test' && row.status_source === 'dynamodb').map(event => ({
+            id: event.id, kind: event.kind, monitor_name: event.name, created_at: new Date(event.at).toISOString(),
+            last_ping_at: event.lastPing, last_report: event.report, reason: event.reason, seconds_silent: event.seconds
+          })))].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 50)} />}
       </MonitorDashboard>
       <section className={styles.panel}>
         <h2>{t('建立監控', 'Create a monitor')}</h2>

@@ -18,7 +18,7 @@ for (const name of [
   'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
   'AWS_SESSION_TOKEN', 'AWS_SECURITY_TOKEN', 'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI',
   'AWS_CONTAINER_CREDENTIALS_FULL_URI', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ROLE_ARN',
-  'HEARTBEAT_ALARM_URL', 'HEARTBEAT_CONTROL_SECRET'
+  'HEARTBEAT_ALARM_URL', 'HEARTBEAT_CONTROL_SECRET', 'HEARTBEAT_DISCORD_URL', 'HEARTBEAT_DISCORD_CONTROL_SECRET'
 ]) delete env[name];
 
 function loopback(value) {
@@ -110,7 +110,7 @@ try {
   run(['node_modules/next/dist/bin/next', 'build'], testEnv);
   run(['--test', 'scripts/test-monitor-state.mjs', 'scripts/test-dashboard-deadline.mjs', 'scripts/test-language.mjs'], testEnv);
   run(['scripts/test-local-alerts.mjs'], testEnv);
-  run(['--test', 'scripts/test-aws-alarm.mjs'], testEnv);
+  run(['--test', 'scripts/test-aws-alarm.mjs', 'scripts/test-discord.mjs'], testEnv);
   run(['--test', 'scripts/test-demo.mjs'], testEnv);
   run(['--test', 'scripts/test-heartbeat-cycle.mjs'], testEnv);
 
@@ -132,6 +132,20 @@ try {
   run(['scripts/test-alarm-bridge.mjs'], { ...testEnv, HEARTBEAT_TEST_FRONTEND: bridge });
   run(['scripts/test-language-http.mjs'], { HEARTBEAT_TEST_FRONTEND: bridge });
   run(['scripts/test-demo-http.mjs'], { ...demoEnv, HEARTBEAT_TEST_FRONTEND: bridge });
+  const discordIngress = 'http://127.0.0.1:' + await sparePort();
+  const discordFrontend = 'http://127.0.0.1:' + await sparePort();
+  const discordEnv = {
+    ...testEnv, HEARTBEAT_DISCORD_URL: discordIngress, HEARTBEAT_DISCORD_CONTROL_SECRET: randomUUID()
+  };
+  await ready(start(['backend/alarm/discord-local.mjs'], {
+    ...discordEnv, HEARTBEAT_DISCORD_PORT: new URL(discordIngress).port,
+    HEARTBEAT_DISCORD_TABLE: 'heartbeat-discord-bridge-qa'
+  }), discordIngress);
+  await ready(start(['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port',
+    new URL(discordFrontend).port], discordEnv), discordFrontend);
+  run(['scripts/test-discord-bridge.mjs'], {
+    ...testEnv, HEARTBEAT_TEST_FRONTEND: discordFrontend, HEARTBEAT_TEST_DISCORD: discordIngress
+  });
   console.log('PASS: full local QA (Next.js build, dashboard states, bilingual mail, CORS, alarms, Amplify bridge, tool demo).');
 } catch (error) {
   console.error('FAIL: local QA:', error.message);

@@ -42,3 +42,16 @@ export function localDynamo(endpoint) {
 export const documentClient = raw => DynamoDBDocumentClient.from(raw, {
   marshallOptions: { removeUndefinedValues: true }
 });
+
+export function alarmChanges(store) {
+  return async function change(key, transition) {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const old = await store.read(key);
+      const next = transition(old);
+      if (!next) return { old, changed: false };
+      next.revision = (old?.revision ?? 0) + 1;
+      if (await store.write(next, old?.revision)) return { old, next, changed: true };
+    }
+    throw new Error('Monitor busy; retry');
+  };
+}

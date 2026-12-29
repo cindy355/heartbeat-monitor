@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { tokenKey } from './store.mjs';
+import { alarmChanges, tokenKey } from './store.mjs';
 import { deadlineReason, monitorDeadline, waitingLimitMs } from './monitor-state.mjs';
 
 export const isToken = token => typeof token === 'string' && /^[0-9a-f]{32}$/.test(token);
@@ -8,16 +8,7 @@ const leaseMs = 60_000;
 const retryDelayMs = 120_000;
 
 export function alarmService({ store, scheduler, sendMail, clock = Date.now, report = console.error }) {
-  async function change(key, transition) {
-    for (let attempt = 0; attempt < 32; attempt++) {
-      const old = await store.read(key);
-      const next = transition(old);
-      if (!next) return { old, changed: false };
-      next.revision = (old?.revision ?? 0) + 1;
-      if (await store.write(next, old?.revision)) return { old, next, changed: true };
-    }
-    throw new Error('Monitor busy; retry');
-  }
+  const change = alarmChanges(store);
 
   function queue(row, kind, now, details = {}) {
     if (!row.email) return row.pending;

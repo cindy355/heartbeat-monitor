@@ -2,6 +2,7 @@ import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { notFound } from 'next/navigation';
 import { alarmControl, alarmEndpoint } from '../../alarm-upstream.js';
+import { discordEndpoint, discordStatus } from '../../discord-upstream.js';
 import { dashboardStatus } from '../../../backend/alarm/status-view.mjs';
 import { localizedMetadata } from '../../request-language.js';
 import { StatusPage } from '../status-page.js';
@@ -15,10 +16,17 @@ async function findStatus(id) {
   const backend = createClient(url, { awsCredentialsProvider: fromNodeProviderChain() });
   const { data: row, error } = await backend.from('monitors').select(
     'name,owner_id,ping_token,created_at,last_ping_at,interval_minutes,grace_minutes,' +
-    'last_report,wait_until,offline_since,offline_reason,settings_version'
+    'last_report,wait_until,offline_since,offline_reason,settings_version,status_source'
   ).eq('public_id', id).maybeSingle();
   if (error) throw error;
   if (!row) return null;
+  if (row.status_source === 'dynamodb') {
+    const state = await discordStatus(discordEndpoint(), row.owner_id, row.ping_token);
+    if (!state?.active) return { name: row.name, status: 'unavailable' };
+    const { status, lastPing } = dashboardStatus({ ...row, alarm: state }, true, Date.now());
+    return { name: row.name, status, lastPing };
+  }
+  if (row.status_source !== 'postgres') return { name: row.name, status: 'unavailable' };
   const endpoint = alarmEndpoint();
   if (endpoint) {
     try {

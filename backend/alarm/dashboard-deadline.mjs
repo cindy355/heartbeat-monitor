@@ -7,7 +7,7 @@ export function scheduleDashboardDeadline(snapshot, refresh, {
   const checkedAt = Date.parse(snapshot.checkedAt);
   let nextDeadline = Infinity;
   for (const row of snapshot.rows) {
-    if (row.offline_since != null) continue;
+    if ((row.status_source && row.status_source !== 'postgres') || row.offline_since != null) continue;
     nextDeadline = Math.min(nextDeadline, dashboardStatus(row, false, checkedAt).dueAt);
   }
   if (!Number.isFinite(nextDeadline)) return;

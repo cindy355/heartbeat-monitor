@@ -41,11 +41,65 @@ export function TimingFields({ interval = heartbeatIntervalMinutes, grace = 5 })
   </div>;
 }
 
-export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefresh, onSync, onSaveTiming, onEnableAlerts, onCopy, onShare }) {
+function DiscordSettings({ row, busy, onDiscord }) {
+  const { t } = useLanguage();
+  const state = row.discord;
+  const source = row.status_source;
+  const active = source === 'dynamodb' && state?.active && state.configVersion === row.settings_version;
+  const test = state?.events.findLast(event => event.kind === 'test');
+  const needsReview = state?.events.some(event => event.delivery === 'unknown' || event.delivery === 'queue-full');
+  const labels = {
+    queued: ['等待傳送', 'Queued'], sent: ['已送出', 'Sent'], unknown: ['結果待查', 'Delivery needs review'],
+    invalid: ['連線失效', 'Webhook rejected'], rejected: ['訊息未送出', 'Message rejected'],
+    'retry-limit': ['已達重試上限', 'Retry limit reached'], disabled: ['已停用', 'Disabled']
+  };
+  return <section>
+    <h4>{t('Discord 通知', 'Discord alerts')}</h4>
+    <p>{state?.masked && active ? (state.invalidWebhook ? t('連線失效', 'Webhook rejected') : t('已啟用', 'Enabled')) +
+      ' · ' + state.masked : t('尚未啟用', 'Not enabled')}</p>
+    {needsReview && <p>{t('有通知需要人工確認。', 'Some deliveries need review.')}</p>}
+    {test && labels[test.delivery] && <p>{t('測試通知', 'Test notification')} · {t(...labels[test.delivery])}</p>}
+    {source !== 'discord_returning' && <form onSubmit={event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const webhook = String(new FormData(form).get('discord'));
+      form.reset();
+      onDiscord('enable', row.id, webhook);
+    }}>
+      <p>{t('在 Discord 頻道設定的「整合」建立 Webhook，再將網址貼在這裡。首次切換時請先準備好更換打卡網址。',
+        'Create a webhook under Integrations in your Discord channel settings, then paste its URL here. Have your agent ready to switch check-in URLs on first setup.')}</p>
+      <label>{t('Discord webhook 網址', 'Discord webhook URL')}
+        <input type="password" name="discord" required autoComplete="off" maxLength={220} /></label>
+      <button disabled={busy}>{t('儲存並準備啟用', 'Save and prepare')}</button>
+    </form>}
+    {source !== 'postgres' && <>
+      {!active && source !== 'discord_returning' && <button type="button" disabled={busy}
+        onClick={() => onDiscord('confirm', row.id)}>{t('確認排程並啟用', 'Confirm schedule and enable')}</button>}
+      {active && state?.masked && <>
+        <button type="button" disabled={busy || state.invalidWebhook} onClick={() => onDiscord('test', row.id)}>{t('傳送測試', 'Send a test')}</button>{' '}
+        <button type="button" disabled={busy} onClick={() => onDiscord('disable', row.id)}>{t('停用並刪除 webhook', 'Disable and delete webhook')}</button>{' '}
+      </>}
+      {source !== 'discord_returning' && <button type="button" disabled={busy}
+        onClick={() => onDiscord('sync', row.id)}>{t('重試設定同步', 'Retry settings sync')}</button>}{' '}
+      <button type="button" disabled={busy} onClick={() => onDiscord('return', row.id)}>
+        {t('退回站內模式並更新打卡網址', 'Return to inbox mode and rotate check-in URL')}
+      </button>
+    </>}
+  </section>;
+}
+
+export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefresh, onSync,
+  onSaveTiming, onEnableAlerts, onCopy, onShare, discordOrigin, onDiscord }) {
   const { language, t } = useLanguage();
   const validation = useFormValidation();
   const time = value => value == null ? t('尚無', 'None yet') : dateTime(language, value);
-  const monitors = rows.map(row => ({ row, ...dashboardStatus(row, alarmMode?.enabled, now) }));
+  const monitors = rows.map(row => {
+    if (row.status_source === 'dynamodb') return {
+      row, ...dashboardStatus({ ...row, alarm: row.discord, alarmUnavailable: !row.discord?.active }, true, now)
+    };
+    if (row.status_source && row.status_source !== 'postgres') return { row, status: 'unavailable' };
+    return { row, ...dashboardStatus(row, alarmMode?.enabled, now) };
+  });
   monitors.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   const counts = Object.fromEntries(order.map(status => [status, 0]));
   for (const { status } of monitors) counts[status]++;
@@ -72,8 +126,9 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
           const [label, english, zhDetail, enDetail] = states[status];
           const [detail, detailEn] = offlineDescriptions[reason] ?? [zhDetail, enDetail];
           const [reportZh, reportEn] = reportLabels[report] ?? ['原因未知', 'Cause unknown'];
-          const ping = new URL(alarmMode?.pingOrigin ? '/ping/' + row.ping_token : '/api/ping/' + row.ping_token,
-            alarmMode?.pingOrigin ?? window.location.origin).href;
+          const externalOrigin = row.status_source === 'dynamodb' ? discordOrigin : alarmMode?.pingOrigin;
+          const ping = new URL(externalOrigin ? '/ping/' + row.ping_token : '/api/ping/' + row.ping_token,
+            externalOrigin ?? window.location.origin).href;
           return <article className={styles.monitor} data-state={status} key={row.id}>
             <div className={styles.monitorHead}>
               <h3>{row.name}</h3>
@@ -88,7 +143,7 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
                     : elapsed(now - dueAt, language) + t(' 前已逾時', ' overdue')}</dd></div>
               <div className={styles.report}><dt>{t('最後回報', 'Last report')}</dt><dd>{t(reportZh, reportEn)}</dd></div>
             </dl>
-            {status === 'sync' && <button type="button" disabled={busy} onClick={() => onSync(row.id)}>{t('同步鬧鐘', 'Sync alarm')}</button>}
+            {status === 'sync' && row.status_source !== 'dynamodb' && <button type="button" disabled={busy} onClick={() => onSync(row.id)}>{t('同步鬧鐘', 'Sync alarm')}</button>}
             <div className={styles.share}>
               {row.public_id && <a href={'/status/' + row.public_id}>{t('開啟公開狀態頁', 'Open public status page')}</a>}
               <button type="button" disabled={busy} onClick={() => onShare(row)}>{row.public_id ? t('撤回公開連結', 'Revoke public link') : t('建立公開連結', 'Create public link')}</button>
@@ -109,8 +164,11 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
                 <TimingFields key={row.settings_version} interval={row.interval_minutes} grace={row.grace_minutes} />
                 <button disabled={busy}>{t('儲存逾時門檻', 'Save timing')}</button>
               </form>
-              <p className={styles.command}><code>curl &quot;{ping}&quot;</code></p>
-              <button type="button" onClick={() => onCopy(ping)}>{t('複製打卡網址', 'Copy check-in URL')}</button>
+              {(!row.status_source || row.status_source === 'postgres' || (row.status_source === 'dynamodb' && row.discord?.active && discordOrigin)) && <>
+                <p className={styles.command}><code>curl &quot;{ping}&quot;</code></p>
+                <button type="button" onClick={() => onCopy(ping)}>{t('複製打卡網址', 'Copy check-in URL')}</button>
+              </>}
+              {discordOrigin && <DiscordSettings row={row} busy={busy} onDiscord={onDiscord} />}
             </details>
           </article>;
         })}
