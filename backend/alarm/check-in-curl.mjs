@@ -7,3 +7,7 @@ export function checkInCurlOptions(graceMinutes) {
   }
   return options;
 }
+
+export function checkInCurlCommand(url, graceMinutes, windows = false) {
+  return [windows ? 'curl.exe' : 'curl', ...checkInCurlOptions(graceMinutes), '"' + url + '"'].join(' ');
+}

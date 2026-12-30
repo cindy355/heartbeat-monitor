@@ -91,6 +91,17 @@
 .metrics dd { font-size: .88rem; font-weight: 650; }
 .details { border-top: 1px solid #e3eaf1; padding: 7px 0 0; }
 .details summary { color: #264e75; font-size: .87rem; font-weight: 650; cursor: pointer; }
+.details select {
+  max-width: 100%;
+  width: fit-content;
+  min-height: 40px;
+  padding: 5px 9px;
+  border: 1px solid #b4c5d6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
 .page .command { padding: 8px; margin: 10px 0; background: #eff4f9; border-radius: 8px; font-size: .8rem; }
 
 @media (max-width: 560px) {

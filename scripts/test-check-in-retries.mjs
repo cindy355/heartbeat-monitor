@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { checkInCurlOptions } from '../backend/alarm/check-in-curl.mjs';
+import { checkInCurlCommand, checkInCurlOptions } from '../backend/alarm/check-in-curl.mjs';
 import { discordHttp } from '../backend/alarm/discord-http.mjs';
 import { discordMonitorService } from '../backend/alarm/discord-service.mjs';
 import { timerScheduler } from '../backend/alarm/scheduler.mjs';
@@ -15,6 +15,39 @@ const minute = 60_000;
 
 test('zero grace does not promise retries past the monitor deadline', () => {
   assert.ok(!checkInCurlOptions(0).includes('--retry'));
+});
+
+test('the displayed command is a single shell-ready line in either terminal variant', () => {
+  const url = 'http://127.0.0.1:3000/api/ping/' + 'a'.repeat(32);
+  const flags = '--fail --connect-timeout 3 --max-time 5 --retry 9 --retry-delay 4 --retry-max-time 48';
+  assert.equal(checkInCurlCommand(url, 5), `curl ${flags} "${url}"`);
+  assert.equal(checkInCurlCommand(url, 5, true), `curl.exe ${flags} "${url}"`);
+  assert.equal(checkInCurlCommand(url, 0, true), `curl.exe --fail --connect-timeout 3 --max-time 5 "${url}"`);
+});
+
+test('the command executes verbatim against a loopback endpoint in the native shells', async () => {
+  const path = '/api/ping/' + 'a'.repeat(32);
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push([req.method, req.url]);
+    res.writeHead(req.url === path ? 204 : 404).end();
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + path;
+    const windows = process.platform === 'win32';
+    const command = checkInCurlCommand(url, 5, windows);
+    const env = { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' };
+    if (windows) {
+      await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { env, timeout: 10000 });
+      await exec('cmd.exe', ['/d', '/s', '/c', command], { env, timeout: 10000, windowsVerbatimArguments: true });
+    } else {
+      await exec('/bin/sh', ['-c', command], { env, timeout: 10000 });
+    }
+    assert.deepEqual(requests, Array.from({ length: windows ? 2 : 1 }, () => ['GET', path]));
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 for (const count of [10, 30]) {

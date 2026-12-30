@@ -265,11 +265,7 @@ export default function Page() {
           if (error) throw error;
           await refresh();
           setMessage(row.public_id ? t('公開連結已撤回。', 'Public link revoked.') : t('公開連結已建立。', 'Public link created.'));
-        })}
-        onCopy={async ping => {
-          try { await navigator.clipboard.writeText(ping); setMessage(t('已複製打卡網址。', 'Check-in URL copied.')); }
-          catch { setMessage(t('無法使用剪貼簿，請手動複製網址。', 'Clipboard unavailable. Copy the URL manually.')); }
-        }}>
+        })}>
         {snapshot && <MonitorInbox alerts={[...snapshot.alerts, ...rows.flatMap(row => (row.discord?.events ?? [])
           .filter(event => event.kind !== 'test' && row.status_source === 'dynamodb').map(event => ({
             id: event.id, kind: event.kind, monitor_name: event.name, created_at: new Date(event.at).toISOString(),

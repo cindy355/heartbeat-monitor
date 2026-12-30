@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { dateTime } from './language.mjs';
 import { useFormValidation, useLanguage } from './language-ui.js';
 import { reportLabels } from '../backend/alarm/monitor-state.mjs';
-import { checkInCurlOptions } from '../backend/alarm/check-in-curl.mjs';
+import { checkInCurlCommand } from '../backend/alarm/check-in-curl.mjs';
 import { dashboardStatus, heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
 import styles from './dashboard.module.css';
 
@@ -40,6 +41,66 @@ export function TimingFields({ interval = heartbeatIntervalMinutes, grace = 5 })
     <label>{t('預期間隔（分鐘）', 'Check-in interval (minutes)')}<input name="interval" type="number" min="1" max="525600" defaultValue={interval} required /></label>
     <label>{t('寬限（分鐘）', 'Grace period (minutes)')}<input name="grace" type="number" min="0" max="525600" defaultValue={grace} required /></label>
   </div>;
+}
+
+function CheckInCommand({ url, grace }) {
+  const { t } = useLanguage();
+  const [windows, setWindows] = useState(() => typeof navigator !== 'undefined' &&
+    /^win/i.test(navigator.userAgentData?.platform ?? navigator.platform));
+  const [copied, setCopied] = useState(null);
+  const command = checkInCurlCommand(url, grace, windows);
+  const messages = {
+    command: ['已複製打卡指令。', 'Check-in command copied.'],
+    url: ['已複製打卡網址。', 'Check-in URL copied.'],
+    unavailable: ['無法使用剪貼簿，請手動複製畫面上的內容。', 'Clipboard unavailable. Copy the displayed text manually.']
+  };
+
+  async function copy(value, kind) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+    } catch {
+      setCopied('unavailable');
+    }
+  }
+
+  return <>
+    <label>{t('終端機', 'Terminal')}
+      <select value={windows ? 'windows' : 'unix'} onChange={event => {
+        setWindows(event.target.value === 'windows');
+        setCopied(null);
+      }}>
+        <option value="unix">macOS / Linux (curl)</option>
+        <option value="windows">Windows PowerShell / cmd (curl.exe)</option>
+      </select>
+    </label>
+    <p className={styles.description}>{t(
+      'Windows PowerShell 5.1 的 curl 是別名。請選用 Windows 版本來執行 curl.exe。',
+      'In Windows PowerShell 5.1, curl is an alias. Choose the Windows version to run curl.exe.'
+    )}</p>
+    <p className={styles.command}><code>{command}</code></p>
+    <div className={styles.nav}>
+      <button className={styles.primary} type="button" onClick={() => copy(command, 'command')}>
+        {t('複製打卡指令', 'Copy check-in command')}
+      </button>
+      <button type="button" onClick={() => copy(url, 'url')}>
+        {t('複製打卡網址', 'Copy check-in URL')}
+      </button>
+    </div>
+    {copied && <p role="status" className={styles.description}>{t(...messages[copied])}</p>}
+    <p className={styles.description}>{t(
+      '若只使用打卡網址，請在助理端自行設定重試，並讓重試在寬限時間內結束。',
+      'If you use only the check-in URL, configure retries in the agent and keep them within the grace period.'
+    )}</p>
+    {Number(grace) === 0 && <p className={styles.description}>{t(
+      '寬限為 0 分鐘時只嘗試一次。若要在失聯門檻前重試，請設定至少 1 分鐘寬限。',
+      'With zero grace, the command tries once. Set at least one minute of grace to allow retries before the deadline.'
+    )}</p>}
+    <p className={styles.description}>{t(
+      '為每個助理設定不同的打卡起始時間。例如每小時打卡的 10 個助理可每隔 6 分鐘起跑。',
+      'Give each agent a different check-in offset. For example, space ten hourly agents six minutes apart.'
+    )}</p>
+  </>;
 }
 
 function DiscordSettings({ row, busy, onDiscord }) {
@@ -90,7 +151,7 @@ function DiscordSettings({ row, busy, onDiscord }) {
 }
 
 export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefresh, onSync,
-  onSaveTiming, onEnableAlerts, onCopy, onShare, discordOrigin, onDiscord }) {
+  onSaveTiming, onEnableAlerts, onShare, discordOrigin, onDiscord }) {
   const { language, t } = useLanguage();
   const validation = useFormValidation();
   const time = value => value == null ? t('尚無', 'None yet') : dateTime(language, value);
@@ -165,18 +226,8 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
                 <TimingFields key={row.settings_version} interval={row.interval_minutes} grace={row.grace_minutes} />
                 <button disabled={busy}>{t('儲存逾時門檻', 'Save timing')}</button>
               </form>
-              {(!row.status_source || row.status_source === 'postgres' || (row.status_source === 'dynamodb' && row.discord?.active && discordOrigin)) && <>
-                <p className={styles.command}><code>curl {checkInCurlOptions(row.grace_minutes).join(' ')} &quot;{ping}&quot;</code></p>
-                {Number(row.grace_minutes) === 0 && <p className={styles.description}>{t(
-                  '寬限為 0 分鐘時只嘗試一次。若要在失聯門檻前重試，請設定至少 1 分鐘寬限。',
-                  'With zero grace, the command tries once. Set at least one minute of grace to allow retries before the deadline.'
-                )}</p>}
-                <p className={styles.description}>{t(
-                  '為每個助理設定不同的打卡起始時間。例如每小時打卡的 10 個助理可每隔 6 分鐘起跑。',
-                  'Give each agent a different check-in offset. For example, space ten hourly agents six minutes apart.'
-                )}</p>
-                <button type="button" onClick={() => onCopy(ping)}>{t('複製打卡網址', 'Copy check-in URL')}</button>
-              </>}
+              {(!row.status_source || row.status_source === 'postgres' || (row.status_source === 'dynamodb' && row.discord?.active && discordOrigin)) &&
+                <CheckInCommand url={ping} grace={row.grace_minutes} />}
               {discordOrigin && <DiscordSettings row={row} busy={busy} onDiscord={onDiscord} />}
             </details>
           </article>;
