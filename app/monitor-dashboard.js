@@ -1,6 +1,7 @@
 import { dateTime } from './language.mjs';
 import { useFormValidation, useLanguage } from './language-ui.js';
 import { reportLabels } from '../backend/alarm/monitor-state.mjs';
+import { checkInCurlOptions } from '../backend/alarm/check-in-curl.mjs';
 import { dashboardStatus, heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
 import styles from './dashboard.module.css';
 
@@ -165,7 +166,15 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
                 <button disabled={busy}>{t('儲存逾時門檻', 'Save timing')}</button>
               </form>
               {(!row.status_source || row.status_source === 'postgres' || (row.status_source === 'dynamodb' && row.discord?.active && discordOrigin)) && <>
-                <p className={styles.command}><code>curl &quot;{ping}&quot;</code></p>
+                <p className={styles.command}><code>curl {checkInCurlOptions(row.grace_minutes).join(' ')} &quot;{ping}&quot;</code></p>
+                {Number(row.grace_minutes) === 0 && <p className={styles.description}>{t(
+                  '寬限為 0 分鐘時只嘗試一次。若要在失聯門檻前重試，請設定至少 1 分鐘寬限。',
+                  'With zero grace, the command tries once. Set at least one minute of grace to allow retries before the deadline.'
+                )}</p>}
+                <p className={styles.description}>{t(
+                  '為每個助理設定不同的打卡起始時間。例如每小時打卡的 10 個助理可每隔 6 分鐘起跑。',
+                  'Give each agent a different check-in offset. For example, space ten hourly agents six minutes apart.'
+                )}</p>
                 <button type="button" onClick={() => onCopy(ping)}>{t('複製打卡網址', 'Copy check-in URL')}</button>
               </>}
               {discordOrigin && <DiscordSettings row={row} busy={busy} onDiscord={onDiscord} />}

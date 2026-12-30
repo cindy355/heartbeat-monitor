@@ -111,6 +111,7 @@ try {
   run(['--test', 'scripts/test-monitor-state.mjs', 'scripts/test-dashboard-deadline.mjs', 'scripts/test-language.mjs'], testEnv);
   run(['scripts/test-local-alerts.mjs'], testEnv);
   run(['--test', 'scripts/test-aws-alarm.mjs', 'scripts/test-discord.mjs'], testEnv);
+  run(['--test', 'scripts/test-check-in-retries.mjs'], testEnv);
   run(['--test', 'scripts/test-demo.mjs'], testEnv);
   run(['--test', 'scripts/test-heartbeat-cycle.mjs'], testEnv);
 

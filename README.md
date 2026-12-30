@@ -20,6 +20,8 @@ aws amplifygen3 local run
 Open the frontend URL printed by the CLI. Create an account with a fictional address and, if asked, verify it in local Mailpit. Create a monitor and send its first heartbeat using the command from its card. Keep the heartbeat URL private.
 
 1. Configure the agent to send a GET heartbeat every 60 minutes by default. A new monitor allows an additional five-minute grace period. Existing monitors keep their configured intervals. Monitor settings accept shorter intervals for controlled local testing.
+
+   Give agents different check-in offsets within the interval. For ten hourly agents, use minutes 0, 6, 12, and so on. With at least one minute of grace, the dashboard's curl command retries transient HTTP errors and timeouts for less than 60 seconds. Start it at the expected check-in time so that the retry budget fits. With zero grace, the command makes one attempt.
 2. To report a human dependency, send a JSON POST to the same heartbeat URL with `{"status":"waiting_approval"}` or `{"status":"waiting_action"}`. Continue checking in while waiting. The first waiting report starts a 24-hour deadline. When work resumes, POST `{"status":"running"}`. A plain heartbeat preserves the current waiting report and its deadline.
 3. Select **建立公開連結** to share a monitor’s name, status, and last check-in with anyone holding the link. **撤回公開連結** disables it. Turning sharing on again generates a fresh link. The example at `/status` is accessible without sign-in.
 
