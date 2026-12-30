@@ -234,12 +234,12 @@ export default function Page() {
 
   return <main className={styles.page}>
     <PageHeader title={t('AI 助理心跳監控', 'Heartbeat Monitor')}
-      links={[[ '/demo', t('三分鐘展示', '3-minute demo') ], [ '/status', t('公開狀態範例', 'Sample status page') ]]} />
+      links={[[ '/demo', t('45 秒展示', '45-second demo') ], [ '/status', t('公開狀態範例', 'Sample status page') ]]} />
     {!user && <section className={styles.hero}>
       <h2>{t('看得出 AI 助理是在等你，還是已經失聯', 'Know when an AI agent goes quiet')}</h2>
       <p>{t('給管理 AI 助理的營運人員與團隊主管。心跳打卡能讓你分辨助理是在等人批准，還是已經逾時失聯，並查看最後回報與下一步。',
         'For operations teams and managers who rely on AI agents. Check-ins tell you whether an agent is waiting for approval or has missed its deadline. See its last report and what to check next.')}</p>
-      <a className={styles.primary} href="/demo">{t('試玩三分鐘展示', 'Try the 3-minute demo')}</a>
+      <a className={styles.primary} href="/demo">{t('試玩 45 秒展示', 'Try the 45-second demo')}</a>
     </section>}
     {message && <p role="status" className={styles.message}>{message}</p>}
     {!url || !key ? <p>{t('服務暫時無法使用，請稍後再試。', 'The service is temporarily unavailable. Please try again later.')}</p> : user ? <>

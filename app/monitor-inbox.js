@@ -3,12 +3,21 @@ import { dateTime } from './language.mjs';
 import { useLanguage } from './language-ui.js';
 import styles from './dashboard.module.css';
 
-export function BilingualAlert({ name, event, createdAt, open, timeZone }) {
-  const { language } = useLanguage();
-  const format = (locale, value) => dateTime(locale, value, timeZone);
+export function BilingualAlert({ name, event, createdAt, timeZone, showPrimary = false }) {
+  const { language, t } = useLanguage();
+  const format = (locale, value) => dateTime(locale, value, timeZone) + (timeZone === 'UTC' ? ' UTC' : '');
   const parts = alertParts({ name }, event, format);
   if (language === 'en') parts.reverse();
-  return <details open={open} className={styles.notice} data-alert-kind={event.kind}>
+  const [primary, secondary] = parts;
+  if (showPrimary) return <div className={styles.notice} data-alert-kind={event.kind}>
+    <strong lang={primary.language}>{primary.title}</strong>
+    <pre lang={primary.language}>{primary.text}</pre>
+    <details key={secondary.language}>
+      <summary>{t('查看英文版本', 'View Chinese translation')}</summary>
+      <pre lang={secondary.language}>{secondary.text}</pre>
+    </details>
+  </div>;
+  return <details className={styles.notice} data-alert-kind={event.kind}>
     <summary>
       <span lang={parts[0].language}>{parts[0].title}</span>{' / '}
       <span lang={parts[1].language}>{parts[1].title}</span>{' · '}{parts[0].name}

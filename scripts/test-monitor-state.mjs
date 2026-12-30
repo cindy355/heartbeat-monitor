@@ -36,8 +36,8 @@ test('heartbeat report accepts only one allowlisted status', () => {
 
 for (const [kind, zh, en, reason, action] of [
   ['offline', '失聯警報', 'Timeout alert', 'waiting_expired', 'Review the pending approval'],
-  ['waiting', '人工等待提醒', 'Human action needed', null, 'Open the bot’s work queue'],
-  ['recovered', '已恢復', 'Recovered', null, 'Check the dashboard']
+  ['waiting', '人工等待提醒', 'Human action needed', null, 'Open the agent’s work queue'],
+  ['recovered', '已恢復', 'Recovered', null, 'Open the agent’s work queue']
 ]) {
   test(`${kind} email contains bilingual evidence and actions with a single-line subject`, () => {
     const { subject, text } = alertMessage({ name: 'Paper Kite\r\nFixture' }, {
@@ -45,7 +45,7 @@ for (const [kind, zh, en, reason, action] of [
     });
     assert.equal(subject, `${zh}｜${en}｜Paper Kite Fixture`);
     for (const part of ['Paper Kite Fixture', zh, en, '1 分鐘', '1 min', '發生了什麼', 'What happened',
-      '最後打卡', 'Last check-in', new Date(now).toISOString(), '回報在等人工批准', 'Reported waiting for approval',
+      '最後打卡', 'Last check-in', new Date(now).toISOString(), '等待批准', 'Waiting for approval',
       '判斷', 'Decision', '你該做什麼', 'What to do', action]) assert.ok(text.includes(part), part);
     assert.doesNotMatch(text, /fixture@example\.com|waiting_approval|waiting_expired/);
   });

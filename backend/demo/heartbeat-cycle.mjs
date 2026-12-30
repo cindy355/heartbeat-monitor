@@ -3,6 +3,8 @@ import { alertMessage } from '../alarm/alert-message.mjs';
 import { classifyMonitor } from '../alarm/monitor-state.mjs';
 import { timerScheduler } from '../alarm/scheduler.mjs';
 
+export const demoDurationSeconds = 45;
+
 export async function demoHeartbeatCycle() {
   // The demo clock, store, scheduler, and notification inbox are scoped to this run.
   const started = Date.UTC(2026, 11, 26, 2);
@@ -30,25 +32,25 @@ export async function demoHeartbeatCycle() {
     }
   });
 
-  async function snapshot(stage) {
+  async function snapshot(stage, at) {
     const status = await service.status(token, owner);
     const { status: state } = classifyMonitor({ ...status, expectedAt: status.dueAt }, now);
-    const result = { stage, at: (now - started) / 1000, state, messages };
+    const result = { stage, at, simulatedAt: now, state, messages };
     messages = [];
     return result;
   }
 
   await service.register(owner, { token, name, email: 'viewer@example.test', timeoutMs: 60_000 });
   await service.ping(token, owner, 'waiting_approval');
-  const waiting = await snapshot('waiting');
+  const waiting = await snapshot('waiting', 0);
   now += 15_000;
-  const stopped = await snapshot('stopped');
+  const stopped = await snapshot('stopped', 8);
   now += 45_000;
   const deadline = [...scheduler.jobs.values()].find(job => job.event.type === 'deadline');
   await Promise.all([service.alarm(deadline.event), service.alarm(deadline.event)]);
-  const offline = await snapshot('offline');
+  const offline = await snapshot('offline', 20);
   now += 120_000;
   await service.ping(token, owner, 'running');
   await service.ping(token, owner, 'running');
-  return [waiting, stopped, offline, await snapshot('recovered')];
+  return [waiting, stopped, offline, await snapshot('recovered', 40)];
 }

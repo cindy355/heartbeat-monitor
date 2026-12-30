@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { demoHeartbeatCycle } from '../backend/demo/heartbeat-cycle.mjs';
+import { demoDurationSeconds, demoHeartbeatCycle } from '../backend/demo/heartbeat-cycle.mjs';
 import { classifyMonitor } from '../backend/alarm/monitor-state.mjs';
 import { alertMessage } from '../backend/alarm/alert-message.mjs';
 
 test('a waiting purchase-order agent goes quiet; duplicate alarms and pings produce one notification each', async () => {
   const steps = await demoHeartbeatCycle();
-  assert.deepEqual(steps.map(({at}) => at), [0, 15, 60, 180]);
+  assert.equal(demoDurationSeconds, 45);
+  assert.deepEqual(steps.map(({ at }) => at), [0, 8, 20, 40]);
+  assert.deepEqual(steps.map(({ simulatedAt }) => (simulatedAt - steps[0].simulatedAt) / 1000), [0, 15, 60, 180]);
   assert.deepEqual(steps.map(({state}) => state), ['waiting', 'waiting', 'offline', 'running']);
   assert.deepEqual(steps.flatMap(({messages}) => messages.map(m => m.kind)), ['waiting', 'offline', 'recovered']);
-  assert.match(steps[2].messages[0].text, /回報在等人工批准/);
-  assert.match(steps[2].messages[0].text, /What to do: Check the bot/);
+  assert.match(steps[0].messages[0].text, /Check-in received on time\./);
+  assert.match(steps[0].messages[0].text, /The agent is running normally but needs your approval\./);
+  assert.match(steps[2].messages[0].text, /等待批准/);
+  assert.match(steps[2].messages[0].text, /What to do: Check the agent/);
   assert.match(steps[3].messages[0].subject, /已恢復｜Recovered/);
+  assert.match(steps[3].messages[0].text, /No action needed\. The agent is checking in again\./);
   assert.deepEqual(await demoHeartbeatCycle(), steps, 'A second viewer has an independent demo');
 });
 

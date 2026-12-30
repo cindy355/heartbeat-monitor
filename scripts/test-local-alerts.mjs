@@ -163,9 +163,9 @@ scan();
 const emails = await inbox();
 assert.equal(emails.length, 3);
 for (const [title, report] of [
-  ['失聯警報｜Timeout alert', 'Reported waiting for approval'],
-  ['人工等待提醒｜Human action needed', 'Reported waiting for approval'],
-  ['已恢復｜Recovered', 'Reported running']
+  ['失聯警報｜Timeout alert', 'Last report: Waiting for approval'],
+  ['人工等待提醒｜Human action needed', 'Last report: Waiting for approval'],
+  ['已恢復｜Recovered', 'Last report: Running']
 ]) {
   const summary = emails.find(row => row.Subject === title + '｜' + name);
   assert.ok(summary, title);

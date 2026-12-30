@@ -4,9 +4,9 @@ Heartbeat Monitor helps non-engineers supervise AI agents that can go quiet with
 
 [Open Heartbeat Monitor](https://heartbeat-monitor.amplify.app/) · [Try the live demo](https://heartbeat-monitor.amplify.app/demo)
 
-## Try the three-minute demo
+## Try the 45-second demo
 
-Open `/demo` and select **一鍵模擬掛掉與恢復**. One run shows an order-summary agent waiting for approval, going quiet at 0:15, timing out at 1:00, then checking in again and recovering at 3:00. The bilingual messages appear in the demo inbox. Use **快轉至完成** to review the whole timeline immediately. The public demo uses a simulated clock and inbox, and exercises the same state and notification code as the scheduled alarm path. It needs no account or external service. The optional `/demo/patrol` routes are for local rule-based tool demonstrations.
+Open `/demo` and select **Simulate a missed check-in and recovery** (**模擬失聯與恢復**). This time-compressed simulation plays for about 45 seconds. The order summary agent waits for approval at 0:00, stops checking in at 0:08, times out at 0:20, and recovers at 0:40. Playback time and simulated UTC time are shown separately. Each alert opens in the selected language with the translation available beneath it. Select **Skip to the end** (**快轉至完成**) to see the complete timeline immediately. The demo exercises the same state and notification code as the scheduled alarm path and needs no account or external service. The optional `/demo/patrol` routes are for local rule-based tool demonstrations.
 
 ## Run locally
 
@@ -29,7 +29,7 @@ Open the frontend URL printed by the CLI. Create an account with a fictional add
 
 Sign in to see the latest 50 bilingual alerts for your monitors. The inbox records human-wait, timeout, and recovery events. Monitor alerts appear in the dashboard. **The hosted app does not automatically send alert emails.**
 
-Opening or refreshing the dashboard checks your monitors. While the dashboard is open, it makes one check at the next known deadline, with no periodic polling. A check-in also checks that monitor's previous deadline. If nobody opened the dashboard during an outage, the next check-in records both the missed timeout and the recovery. Timeout alerts appear automatically when the deadline check finds an outage. After the bot checks in again, select **更新狀態** (Refresh status) to load the recovery alert.
+Opening or refreshing the dashboard checks your monitors. While the dashboard is open, it makes one check at the next known deadline, with no periodic polling. A check-in also checks that monitor's previous deadline. If nobody opened the dashboard during an outage, the next check-in records both the missed timeout and the recovery. Timeout alerts appear automatically when the deadline check finds an outage. After the agent checks in again, select **更新狀態** (Refresh status) to load the recovery alert.
 
 ### Local mail and QA
 

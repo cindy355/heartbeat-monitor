@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 const base = new URL(process.env.HEARTBEAT_TEST_FRONTEND);
 const cases = [
   ['/', /<title>Heartbeat Monitor<\/title>/, /<title>AI 助理心跳監控 · Heartbeat Monitor<\/title>/,
-    'Try the 3-minute demo', '試玩三分鐘展示'],
-  ['/demo', /<title>3-minute heartbeat demo · Heartbeat Monitor<\/title>/,
-    /<title>三分鐘心跳展示 · Heartbeat Monitor<\/title>/,
-    'Simulate a missed check-in and recovery', '一鍵模擬掛掉與恢復'],
+    'Try the 45-second demo', '試玩 45 秒展示'],
+  ['/demo', /<title>45-second demo · Heartbeat Monitor<\/title>/,
+    /<title>45 秒展示 · Heartbeat Monitor<\/title>/,
+    'Simulate a missed check-in and recovery', '模擬失聯與恢復'],
   ['/status', /<title>Sample status page · Heartbeat Monitor<\/title>/,
     /<title>公開狀態頁範例 · Heartbeat Monitor<\/title>/, 'Order summary agent', '訂單摘要助理'],
   ['/demo/patrol', /<title>Agent patrol demo · Heartbeat Monitor<\/title>/,
@@ -29,6 +29,13 @@ for (const [path, enTitle, zhTitle, enCopy, zhCopy] of cases) {
     assert.match(html, /<button[^>]+lang="en"[^>]*>English<\/button>/);
     assert.match(html, /<button[^>]+lang="zh-Hant"[^>]*>中文<\/button>/);
     if (path === '/') assert.ok(html.indexOf(copy) < html.indexOf('<form'), 'The demo CTA should come before the sign-up form');
+    if (path === '/status') {
+      assert.match(html, language === 'en' ? /Sample data from a fictional agent/ : /範例資料/);
+      const checkIn = html.match(/<time dateTime="([^"]+)"[^>]*>([^<]+)<\/time>/);
+      assert.ok(checkIn, 'The sample includes a relative check-in');
+      assert.equal(checkIn[2], new Intl.RelativeTimeFormat(language).format(-2, 'minute'));
+      assert.ok(Math.abs(Date.now() - Date.parse(checkIn[1]) - 120_000) < 15_000);
+    }
   }
 }
 for (const [language, copy] of [['en', 'Page not found'], ['zh-Hant', '找不到頁面']]) {

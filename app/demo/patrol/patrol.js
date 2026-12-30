@@ -11,7 +11,7 @@ const label = {
 };
 const toolLabel = t => ({
   read_report: t('讀最後回報', 'Read last report'), read_heartbeat: t('查心跳', 'Check heartbeat'),
-  classify: t('分開標記工作與狀態', 'Classify work and state'), wake: t('叫醒 bot', 'Wake worker'),
+  classify: t('分開標記工作與狀態', 'Classify work and state'), wake: t('喚醒助理', 'Wake agent'),
   request_approval: t('請求批准', 'Request approval'), rerun_draft: t('重跑草稿', 'Rerun draft')
 });
 
@@ -20,13 +20,13 @@ function resultText(event, t) {
   if (event.tool === 'read_report') return t(event.report, event.reportEn);
   if (event.tool === 'read_heartbeat') return event.workerReachable
     ? (event.retryDue
-      ? t('bot 仍可回應，已到排定的重試時間。', 'Worker reachable and retry window open.')
-      : t('示範心跳已停止，但 bot 仍可回應。', 'Heartbeats paused for the demo. Worker reachable.'))
-    : t('bot 無回應。', 'No worker response.');
+      ? t('助理仍可回應，已到排定的重試時間。', 'The agent is reachable and its retry window is open.')
+      : t('示範已停止打卡，助理仍可回應。', 'Check-ins are paused for the demo. The agent is reachable.'))
+    : t('助理無回應。', 'The agent did not respond.');
   if (event.tool === 'classify') return event.lost
     ? t('另有失聯跡象。', 'Loss of contact suspected.')
     : t('沒有掛掉的證據。', 'No evidence of a crash.');
-  if (event.tool === 'wake') return t('bot 已叫醒，可以讀到草稿。', 'Worker awake, draft buffer reachable.');
+  if (event.tool === 'wake') return t('助理已喚醒，可以讀到草稿。', 'The agent is awake and the draft is available.');
   if (event.tool === 'request_approval') return t('等觀眾批准。', 'Waiting for the viewer.');
   return t('草稿已存檔並核對。', 'Draft saved and SHA-256 verified.');
 }
@@ -80,7 +80,7 @@ export default function Demo() {
   }
 
   return <main className={pageStyles.page}>
-    <PageHeader title={t('助理巡檢展示', 'Agent patrol demo')} links={[['/demo', t('心跳展示', 'Heartbeat demo')]]} />
+    <PageHeader title={t('助理巡檢展示', 'Agent patrol demo')} links={[['/demo', t('45 秒展示', '45-second demo')]]} />
     <header className={styles.hero}>
       <h2>{t('找出未完成的工作', 'Wake the unfinished work.')}</h2>
       <p>{t('找出停住的助理，批准一次安全處置，再核對新的草稿。',

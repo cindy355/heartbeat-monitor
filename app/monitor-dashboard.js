@@ -7,11 +7,11 @@ import styles from './dashboard.module.css';
 
 const states = {
   offline: ['逾時／失聯', 'Overdue', '已達門檻，請查看最後一次回報。', 'A deadline passed. Check the last report.'],
-  waiting: ['等待人工', 'Waiting for a person', '心跳正常，bot 已回報在等人工。', 'It is checking in and waiting for a person.'],
+  waiting: ['等待人工', 'Waiting for a person', '助理正常打卡，正在等待人工處理。', 'The agent is checking in and waiting for a person.'],
   sync: ['鬧鐘待同步', 'Alarm needs sync', '請同步鬧鐘以套用這筆設定。', 'Sync the alarm to apply these settings.'],
   unavailable: ['讀不到鬧鐘', 'Alarm unavailable', '請更新狀態以重新連線。', 'Refresh to try the alarm connection again.'],
   late: ['打卡遲到', 'Late', '已過預期打卡時間，仍在寬限內。', 'The expected check-in passed. Grace time remains.'],
-  first: ['等待首次打卡', 'First check-in pending', '還沒有收到這個 bot 的第一次打卡。', 'This bot has yet to check in.'],
+  first: ['等待首次打卡', 'First check-in pending', '還沒有收到這位助理的第一次打卡。', 'This agent has yet to check in.'],
   running: ['運行中', 'Running', '最近的打卡仍在預期時間內。', 'The latest check-in is on time.']
 };
 

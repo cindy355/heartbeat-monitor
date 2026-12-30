@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import { useRouter } from 'next/navigation';
 import { languageCookie } from './language.mjs';
 import styles from './dashboard.module.css';
 
@@ -17,11 +18,12 @@ export function useLanguage() {
 
 export function LanguageSwitch() {
   const { language } = useLanguage();
+  const router = useRouter();
   function select(value) {
     if (language === value) return;
     const secure = location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = languageCookie + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax' + secure;
-    location.reload();
+    router.refresh();
   }
 
   return <div className={styles.language} role="group" aria-label="Language / 語言">

@@ -8,9 +8,9 @@ export function templatePatrol() {
       role: 'assistant', content: [{ toolUse: { toolUseId: 'offline_' + ++n, name, input: { whyEn, whyZh, ...args } } }]
     });
     const report = result('read_report');
-    if (!report) return call('read_report','Read where the worker stopped.','先看 bot 停在哪一步。');
+    if (!report) return call('read_report','Read where the agent stopped.','先看助理停在哪一步。');
     const hb = result('read_heartbeat');
-    if (!hb) return call('read_heartbeat','Check whether the worker can still respond.','確認 bot 還能不能回應。');
+    if (!hb) return call('read_heartbeat','Check whether the agent can still respond.','確認助理能否回應。');
     const text = report.report;
     const classification = result('classify');
     if (!classification) {

@@ -17,18 +17,21 @@ const statusText = {
 export function StatusPage({ monitor, sample = false }) {
   const { language, t } = useLanguage();
   const lastPing = monitor.lastPing == null ? null : new Date(monitor.lastPing).toISOString();
+  const absolute = lastPing && dateTime(language, lastPing, 'UTC') + ' UTC';
+  const relative = sample && new Intl.RelativeTimeFormat(language).format(
+    Math.round((monitor.lastPing - monitor.sampledAt) / 60_000), 'minute');
   return <main className={styles.page}>
     <PageHeader title={sample ? t('公開狀態頁範例', 'Sample status page') : t('公開狀態頁', 'Public status page')}
-      links={[['/', t('監控首頁', 'Home')], ['/demo', t('三分鐘展示', '3-minute demo')]]} />
+      links={[['/', t('監控首頁', 'Home')], ['/demo', t('45 秒展示', '45-second demo')]]} />
     <section className={styles.monitor} data-state={monitor.status}>
       <div className={styles.monitorHead}>
         <h2>{sample ? t('訂單摘要助理', 'Order summary agent') : monitor.name ?? t('監控狀態', 'Monitor status')}</h2>
         <span className={styles.badge}>{t(...statusText[monitor.status])}</span>
       </div>
       <p className={styles.description}>{t('最後打卡', 'Last check-in')}{' '}
-        {lastPing ? <time dateTime={lastPing}>{dateTime(language, lastPing, 'UTC')} UTC</time> : '—'}</p>
+        {lastPing ? <time dateTime={lastPing} title={sample ? absolute : undefined}>{relative || absolute}</time> : '—'}</p>
     </section>
-    <p className={styles.description}>{sample ? t('這是虛構助理的公開頁範例。', 'This sample tracks a fictional agent.')
+    <p className={styles.description}>{sample ? t('範例資料。這是虛構助理的公開狀態。', 'Sample data from a fictional agent.')
       : t('重新整理頁面即可查看最新狀態。', 'Reload this page for the latest status.')}</p>
   </main>;
 }

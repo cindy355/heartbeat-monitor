@@ -1,9 +1,9 @@
 export const waitingLimitMs = 24 * 60 * 60 * 1000;
 
 export const reportLabels = {
-  running: ['回報正在運行', 'Reported running'],
-  waiting_approval: ['回報在等人工批准', 'Reported waiting for approval'],
-  waiting_action: ['回報在等人工處理', 'Reported waiting for human action']
+  running: ['運行中', 'Running'],
+  waiting_approval: ['等待批准', 'Waiting for approval'],
+  waiting_action: ['等待人工處理', 'Waiting for human action']
 };
 
 export function readReport(value) {
