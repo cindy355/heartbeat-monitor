@@ -1,18 +1,20 @@
 import { timingSafeEqual } from 'node:crypto';
 import { heartbeatHttp } from './http.mjs';
 
-export function discordHttp(service, controlSecret) {
+export function discordHttp(service, controlSecret, requireProxy = false) {
   const heartbeat = heartbeatHttp(service);
   const reply = (statusCode, data) => ({
     statusCode, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
     body: data === undefined ? '' : JSON.stringify(data)
   });
   return async event => {
-    if (event.rawPath !== '/control') return heartbeat(event);
-    if (event.requestContext?.http?.method !== 'POST') return reply(404);
+    const control = event.rawPath === '/control';
+    if (!control && !requireProxy) return heartbeat(event);
+    if (control && event.requestContext?.http?.method !== 'POST') return reply(404);
     const actual = Buffer.from(event.headers?.['x-heartbeat-control'] ?? '');
     const expected = Buffer.from(controlSecret ?? '');
     if (!expected.length || actual.length !== expected.length || !timingSafeEqual(actual, expected)) return reply(401);
+    if (!control) return heartbeat(event);
     if (!event.body || event.body.length > 4096) return reply(400);
     try {
       const { action, token, owner, config } = JSON.parse(event.body);

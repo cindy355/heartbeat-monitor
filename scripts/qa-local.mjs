@@ -133,20 +133,23 @@ try {
   run(['scripts/test-alarm-bridge.mjs'], { ...testEnv, HEARTBEAT_TEST_FRONTEND: bridge });
   run(['scripts/test-language-http.mjs'], { HEARTBEAT_TEST_FRONTEND: bridge });
   run(['scripts/test-demo-http.mjs'], { ...demoEnv, HEARTBEAT_TEST_FRONTEND: bridge });
-  const discordIngress = 'http://127.0.0.1:' + await sparePort();
-  const discordFrontend = 'http://127.0.0.1:' + await sparePort();
-  const discordEnv = {
-    ...testEnv, HEARTBEAT_DISCORD_URL: discordIngress, HEARTBEAT_DISCORD_CONTROL_SECRET: randomUUID()
-  };
-  await ready(start(['backend/alarm/discord-local.mjs'], {
-    ...discordEnv, HEARTBEAT_DISCORD_PORT: new URL(discordIngress).port,
-    HEARTBEAT_DISCORD_TABLE: 'heartbeat-discord-bridge-qa'
-  }), discordIngress);
-  await ready(start(['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port',
-    new URL(discordFrontend).port], discordEnv), discordFrontend);
-  run(['scripts/test-discord-bridge.mjs'], {
-    ...testEnv, HEARTBEAT_TEST_FRONTEND: discordFrontend, HEARTBEAT_TEST_DISCORD: discordIngress
-  });
+  for (const proxy of ['false', 'true']) {
+    const discordIngress = 'http://127.0.0.1:' + await sparePort();
+    const discordFrontend = 'http://127.0.0.1:' + await sparePort();
+    const discordEnv = {
+      ...testEnv, HEARTBEAT_DISCORD_URL: discordIngress, HEARTBEAT_DISCORD_CONTROL_SECRET: randomUUID(),
+      HEARTBEAT_DISCORD_PROXY: proxy
+    };
+    await ready(start(['backend/alarm/discord-local.mjs'], {
+      ...discordEnv, HEARTBEAT_DISCORD_PORT: new URL(discordIngress).port,
+      HEARTBEAT_DISCORD_TABLE: 'heartbeat-discord-bridge-qa-' + proxy
+    }), discordIngress + '/control');
+    await ready(start(['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port',
+      new URL(discordFrontend).port], discordEnv), discordFrontend);
+    run(['scripts/test-discord-bridge.mjs'], {
+      ...discordEnv, HEARTBEAT_TEST_FRONTEND: discordFrontend, HEARTBEAT_TEST_DISCORD: discordIngress
+    });
+  }
   console.log('PASS: full local QA (Next.js build, dashboard states, bilingual mail, CORS, alarms, Amplify bridge, tool demo).');
 } catch (error) {
   console.error('FAIL: local QA:', error.message);

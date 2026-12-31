@@ -1,7 +1,7 @@
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 
-import { discordEndpoint, discordStatus, signDiscordView } from '../../discord-upstream.js';
+import { discordEndpoint, discordProxyEnabled, discordStatus, signDiscordView } from '../../discord-upstream.js';
 
 export const runtime = 'nodejs';
 
@@ -34,7 +34,8 @@ export async function POST(request) {
       if (row.status_source === 'postgres') return row;
       return { ...row, discord: await discordStatus(endpoint, ownerId, row.ping_token) };
     }));
-    return reply(200, { ...data, rows, discordOrigin: endpoint.origin,
+    const discordProxy = discordProxyEnabled();
+    return reply(200, { ...data, rows, discordProxy, discordOrigin: discordProxy ? null : endpoint.origin,
       discordView: monitors.length ? signDiscordView(ownerId, monitors) : null });
   } catch {
     return reply(503, null);

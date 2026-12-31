@@ -2,7 +2,7 @@
 
 ## 資料來源與開關
 
-- 一般監控仍讀寫 PostgreSQL。只有擁有者逐筆選擇啟用時，監控才經過 `discord_pending` 切換到 DynamoDB。準備期間舊 URL 暫時不打卡。排程備妥、確認啟用後，儀表板會提供直接打到 Lambda 的新 URL，請更新 agent 使用的網址。
+- 一般監控仍讀寫 PostgreSQL。只有擁有者逐筆選擇啟用時，監控才經過 `discord_pending` 切換到 DynamoDB。準備期間舊 URL 暫時不打卡。排程備妥、確認啟用後，請將助理更新為儀表板顯示的新網址。正式站透過同一個網站打卡路徑轉送到需要伺服器端授權的 HTTP API，既有站內監控繼續使用原本的網址。
 - 打卡、到期判定、站內警報事件與 Discord 待送狀態都更新同一筆 DynamoDB 資料。失聯與恢復在單筆條件寫入內處理。儀表板和公開狀態頁從來源標記查同一份狀態。Discord webhook 故障不會使打卡或站內警報失敗。
 - 登入後在監控的「打卡與通知設定」展開 Discord。從 Discord 頻道設定的「整合」自行建立 Webhook，貼到畫面上的密碼欄位，按「儲存並準備啟用」，再按「確認排程並啟用」。若仍處於準備狀態，可稍候重試確認。看到遮蔽網址與「已啟用」後，更新 agent 的打卡網址並按「傳送測試」。限制每監控一個目的地、每分鐘一個測試、滾動 24 小時最多五個。不要在聊天、命令參數或截圖填寫真實 Webhook。
 - 「停用並刪除 webhook」清除加密網址及待送工作，DynamoDB 繼續負責打卡和站內警報。在「退回站內模式並更新打卡網址」可逐筆停用 DynamoDB、將最後打卡和狀態帶回 PostgreSQL，並更新打卡 token。請將舊 agent 設定改為畫面新顯示的網址。若中途失敗，可在轉換中狀態重試。歷史事件留在原本的資料來源；切換後的收件匣顯示新來源。
@@ -33,10 +33,10 @@ Streams 每次一筆，最多重試三次及 15 分鐘記錄年齡。超過限�
 
 合計約 **33.5–67 BCU-hours**，前提是指定負載和獨立的登入／瀏覽假設成立。舊版監控仍會使用 PostgreSQL，preview、舊版監控和額外使用者流量共用額度。若登入或手動整頁重整增加，要用 AWS BCU 實測重新校驗。純 DynamoDB 檢視不呼叫 `auth.getSession()`、`auth.token()` 或 Data API。能讀狀態的伺服器簽名檢視憑證最多有效一小時，在登出或帳號撤權後可能持續到期。憑證只允許讀簽發當時的監控，不能修改設定。
 
-DynamoDB template 固定 20 RCU／20 WCU，需確認仍在帳戶共享的 25 RCU／25 WCU 免費量內。DynamoDB Streams 由標準 Lambda 消費時 GetRecords 不計費。估計 Lambda 少於 50 萬次調用，以 128 MiB、平均 1 秒估約 62,500 GB-s，低於每月 100 萬次及 40 萬 GB-s 免費量。Scheduler 免費量為每月 1,400 萬次 invocation；SQS 失敗佇列和 CloudWatch 只保留少量工作資訊與短期日誌。在共享免費額度與帳戶資格足夠時估自付 US$0。未部署任何資源，也沒有 AWS 費用實測。
+正式 DynamoDB 表採隨需模式，按實際請求和儲存計費，不增加帳戶預置容量。DynamoDB Streams 由標準 Lambda 消費時 GetRecords 不計費。估計 Lambda 少於 50 萬次調用，以 128 MiB、平均 1 秒估約 62,500 GB-s，低於每月 100 萬次及 40 萬 GB-s 免費量。Scheduler 免費量為每月 1,400 萬次 invocation；SQS 失敗佇列和 CloudWatch 只保留少量工作資訊與短期日誌。在共享免費額度與帳戶資格足夠時估自付 US$0。
 
 [Amplify 容量與計價](https://aws.amazon.com/amplify/pricing/) · [DynamoDB 與 Streams](https://aws.amazon.com/dynamodb/pricing/) · [Lambda](https://aws.amazon.com/lambda/pricing/) · [EventBridge](https://aws.amazon.com/eventbridge/pricing/)
 
 ## 驗證界線
 
-`npm run qa` 使用 Amplify 本機 PostgreSQL、DynamoDB Local、模擬 stream、排程和 Discord 接收端。線上 Lambda／Scheduler／Streams 設定、SQS 投遞及真實 Discord 尚待驗證。Function URL 在網路上可達，應用層要求私有打卡 token 或伺服器控制密鑰。加密金鑰須從伺服器祕密設定提供。
+`npm run qa` 使用 Amplify 本機 PostgreSQL、DynamoDB Local、模擬 stream、排程和 Discord 接收端。正式堆疊使用單一 HTTP API 打卡路由，GET 和 POST 共用每秒 2 請求、burst 4。正式 Lambda 只接受帶伺服器端控制密鑰的 Gateway 請求。加密金鑰須從伺服器祕密設定提供。

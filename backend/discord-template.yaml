@@ -10,12 +10,15 @@ Parameters:
     Type: String
     NoEcho: true
     AllowedPattern: '[A-Za-z0-9+/]{43}='
+  ArtifactBucket:
+    Type: String
+  ArtifactKey:
+    Type: String
 Resources:
   MonitorTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 20, WriteCapacityUnits: 20 }
+      BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: key, AttributeType: S }]
       KeySchema: [{ AttributeName: key, KeyType: HASH }]
       StreamSpecification: { StreamViewType: NEW_AND_OLD_IMAGES }
@@ -61,30 +64,80 @@ Resources:
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-discord-worker'
       RetentionInDays: 3
+  IngressApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      ProtocolType: HTTP
+      Name: !Sub '${AWS::StackName}-ingress'
+  IngressIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref IngressApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !GetAtt Ingress.Arn
+      PayloadFormatVersion: '2.0'
+  PingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref IngressApi
+      RouteKey: 'ANY /ping/{token}'
+      Target: !Sub 'integrations/${IngressIntegration}'
+  ControlRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref IngressApi
+      RouteKey: 'POST /control'
+      Target: !Sub 'integrations/${IngressIntegration}'
+  IngressStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: [PingRoute, ControlRoute, PingPermission, ControlPermission]
+    Properties:
+      ApiId: !Ref IngressApi
+      StageName: '$default'
+      AutoDeploy: true
+      RouteSettings:
+        'ANY /ping/{token}': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 4 }
+        'POST /control': { ThrottlingRateLimit: 0.25, ThrottlingBurstLimit: 1 }
+  PingPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Ingress
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressApi}/$default/*/ping/*'
+  ControlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Ingress
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressApi}/$default/POST/control'
   Ingress:
     Type: AWS::Serverless::Function
     DependsOn: IngressLogs
     Properties:
       FunctionName: !Sub '${AWS::StackName}-discord-ingress'
-      CodeUri: .
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Ref ArtifactKey }
       Runtime: nodejs24.x
       Handler: alarm/discord-lambda.ingress
       Timeout: 10
       MemorySize: 128
-      # The bot's private bearer path authenticates each ping. Control requires a separate server secret.
-      FunctionUrlConfig: { AuthType: NONE }
       Environment:
         Variables:
           DISCORD_TABLE: !Ref MonitorTable
           DISCORD_VAULT_KEY: !Ref VaultKey
           DISCORD_CONTROL_SECRET: !Ref ControlSecret
+          DISCORD_REQUIRE_PROXY: 'true'
       Role: !GetAtt IngressRole.Arn
   Worker:
     Type: AWS::Serverless::Function
     DependsOn: WorkerLogs
     Properties:
       FunctionName: !Sub '${AWS::StackName}-discord-worker'
-      CodeUri: .
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Ref ArtifactKey }
       Runtime: nodejs24.x
       Handler: alarm/discord-lambda.worker
       Timeout: 35
@@ -179,4 +232,4 @@ Resources:
                 Resource: !GetAtt FailureQueue.Arn
 Outputs:
   BotIngress:
-    Value: !GetAtt IngressUrl.FunctionUrl
+    Value: !GetAtt IngressApi.ApiEndpoint

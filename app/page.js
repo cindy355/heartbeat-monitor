@@ -251,7 +251,8 @@ export default function Page() {
           await refresh();
         })}>{t('登出', 'Sign out')}</button>
       </div>
-      <MonitorDashboard {...{ rows, now, alarmMode, busy }} discordOrigin={snapshot?.discordOrigin} onDiscord={updateDiscord} onRefresh={() => run(refresh)}
+      <MonitorDashboard {...{ rows, now, alarmMode, busy }} discordOrigin={snapshot?.discordOrigin}
+        discordProxy={snapshot?.discordProxy} onDiscord={updateDiscord} onRefresh={() => run(refresh)}
         onSync={id => run(async () => {
           await alarmRequest('register', id, await alarmToken());
           await refresh();

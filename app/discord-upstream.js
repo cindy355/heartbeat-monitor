@@ -11,6 +11,17 @@ export function discordEndpoint() {
   return url;
 }
 
+export const discordProxyEnabled = () => process.env.HEARTBEAT_DISCORD_PROXY === 'true';
+
+export function discordPing(endpoint, token, report) {
+  const headers = { 'x-heartbeat-control': process.env.HEARTBEAT_DISCORD_CONTROL_SECRET };
+  return fetch(new URL('/ping/' + token, endpoint), {
+    headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
+    ...(report ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: report }) } : {})
+  });
+}
+
 export function discordControl(endpoint, input) {
   return fetch(new URL('/control', endpoint), {
     method: 'POST', headers: { 'content-type': 'application/json',

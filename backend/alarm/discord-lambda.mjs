@@ -17,7 +17,7 @@ const service = discordMonitorService({
   send: discordSender()
 });
 
-export const ingress = discordHttp(service, env.DISCORD_CONTROL_SECRET);
+export const ingress = discordHttp(service, env.DISCORD_CONTROL_SECRET, env.DISCORD_REQUIRE_PROXY === 'true');
 export const worker = event => {
   if (event.Records) return discordStream(service)(event);
   if (event.type === 'reconcile' && /^[0-9a-f]{64}$/.test(event.key)) return service.reconcile(event.key);

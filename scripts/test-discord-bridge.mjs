@@ -6,6 +6,7 @@ import { createClient } from '@aws-amplifygen3/backend-client-js';
 const frontend = new URL(process.env.HEARTBEAT_TEST_FRONTEND);
 const backend = new URL(process.env.AMPLIFY_BACKEND_URL);
 const ingress = new URL(process.env.HEARTBEAT_TEST_DISCORD);
+const proxy = process.env.HEARTBEAT_DISCORD_PROXY === 'true';
 for (const url of [frontend, backend, ingress]) {
   assert.ok(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
 }
@@ -47,10 +48,20 @@ assert.equal(confirmed.status, 204);
 assert.equal((await getRow()).status_source, 'dynamodb');
 const directPing = input => fetch(new URL('/ping/' + monitor.ping_token, ingress),
   input ? { method: 'POST', body: JSON.stringify({ status: input }) } : {});
+const canonicalPing = (token, input) => fetch(new URL('/api/ping/' + token + '?source=discord', frontend),
+  input ? { method: 'POST', body: JSON.stringify({ status: input }) } : {});
 assert.equal((await fetch(new URL('/api/ping/' + monitor.ping_token, frontend))).status, 404);
-assert.equal((await directPing('waiting_approval')).status, 204);
+if (proxy) {
+  assert.equal((await directPing('waiting_approval')).status, 401);
+  assert.equal((await canonicalPing(monitor.ping_token)).status, 204);
+  assert.equal((await canonicalPing(monitor.ping_token, 'waiting_approval')).status, 204);
+} else {
+  assert.equal((await directPing('waiting_approval')).status, 204);
+}
 assert.equal((await getRow()).last_ping_at, null);
 const data = await dashboard();
+assert.equal(data.discordProxy, proxy);
+assert.equal(data.discordOrigin, proxy ? null : ingress.origin);
 const row = data.rows.find(item => item.id === monitor.id);
 assert.equal(row.discord.report, 'waiting_approval');
 assert.equal(row.discord.events[0].kind, 'waiting');
@@ -71,7 +82,7 @@ assert.equal((await command('test')).status, 409);
 assert.equal((await command('disable')).status, 204);
 assert.equal((await dashboard()).rows.find(item => item.id === monitor.id).discord.masked, null);
 assert.equal((await command('return')).status, 204);
-assert.equal((await directPing()).status, 404);
+assert.equal((await (proxy ? canonicalPing(monitor.ping_token) : directPing())).status, 404);
 const restored = await getRow();
 assert.equal(restored.status_source, 'postgres');
 assert.ok(restored.last_ping_at);

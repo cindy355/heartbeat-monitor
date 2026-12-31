@@ -151,7 +151,7 @@ function DiscordSettings({ row, busy, onDiscord }) {
 }
 
 export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefresh, onSync,
-  onSaveTiming, onEnableAlerts, onShare, discordOrigin, onDiscord }) {
+  onSaveTiming, onEnableAlerts, onShare, discordOrigin, discordProxy, onDiscord }) {
   const { language, t } = useLanguage();
   const validation = useFormValidation();
   const time = value => value == null ? t('尚無', 'None yet') : dateTime(language, value);
@@ -190,7 +190,8 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
           const [reportZh, reportEn] = reportLabels[report] ?? ['原因未知', 'Cause unknown'];
           const externalOrigin = row.status_source === 'dynamodb' ? discordOrigin : alarmMode?.pingOrigin;
           const ping = new URL(externalOrigin ? '/ping/' + row.ping_token : '/api/ping/' + row.ping_token,
-            externalOrigin ?? window.location.origin).href;
+            externalOrigin ?? window.location.origin);
+          if (row.status_source === 'dynamodb' && discordProxy) ping.searchParams.set('source', 'discord');
           return <article className={styles.monitor} data-state={status} key={row.id}>
             <div className={styles.monitorHead}>
               <h3>{row.name}</h3>
@@ -226,9 +227,10 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
                 <TimingFields key={row.settings_version} interval={row.interval_minutes} grace={row.grace_minutes} />
                 <button disabled={busy}>{t('儲存逾時門檻', 'Save timing')}</button>
               </form>
-              {(!row.status_source || row.status_source === 'postgres' || (row.status_source === 'dynamodb' && row.discord?.active && discordOrigin)) &&
-                <CheckInCommand url={ping} grace={row.grace_minutes} />}
-              {discordOrigin && <DiscordSettings row={row} busy={busy} onDiscord={onDiscord} />}
+              {(!row.status_source || row.status_source === 'postgres' ||
+                (row.status_source === 'dynamodb' && row.discord?.active && (discordOrigin || discordProxy))) &&
+                <CheckInCommand url={ping.href} grace={row.grace_minutes} />}
+              {(discordOrigin || discordProxy) && <DiscordSettings row={row} busy={busy} onDiscord={onDiscord} />}
             </details>
           </article>;
         })}

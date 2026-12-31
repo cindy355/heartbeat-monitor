@@ -43,7 +43,7 @@ const service = discordMonitorService({
   vault: webhookVault(randomBytes(32)),
   send: async () => ({ state: 'sent' })
 });
-const http = discordHttp(service, process.env.HEARTBEAT_DISCORD_CONTROL_SECRET);
+const http = discordHttp(service, process.env.HEARTBEAT_DISCORD_CONTROL_SECRET, process.env.HEARTBEAT_DISCORD_PROXY === 'true');
 createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) {
