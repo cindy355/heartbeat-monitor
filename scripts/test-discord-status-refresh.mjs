@@ -4,6 +4,7 @@ import { POST } from '../app/api/discord-view/route.js';
 import { mergeDiscordPoll, mergeDiscordSnapshot } from '../app/discord-dashboard-state.js';
 import { signDiscordView } from '../app/discord-upstream.js';
 import { discordHttp } from '../backend/alarm/discord-http.mjs';
+import { discordMonitorService } from '../backend/alarm/discord-service.mjs';
 
 const active = { active: true, ready: true, pending: 0 };
 const monitors = [{ id: 'first', token: 'present' }, { id: 'second', token: 'missing' }, { id: 'third', token: 'error' },
@@ -60,4 +61,21 @@ test('dashboard and poll preserve a confirmed state through an incomplete refres
   assert.equal(mergeDiscordPoll([fromPoll], { first: null }, 300)[0].discord, null);
   assert.deepEqual(mergeDiscordSnapshot(confirmed, [{ ...row, ping_token: 'changed' }], 200),
     [{ ...row, ping_token: 'changed' }]);
+});
+
+test('confirming activation again succeeds without a second write', async t => {
+  const owner = 'synthetic-owner';
+  let row = { owner, revision: 3, hasSchedule: true };
+  const write = t.mock.fn(async (next, expected) => {
+    assert.equal(expected, row.revision);
+    row = next;
+    return true;
+  });
+  const service = discordMonitorService({ store: { read: async () => ({ ...row }), write } });
+  const token = 'a'.repeat(32);
+  assert.equal(await service.activate(token, owner), 204);
+  assert.equal(await service.activate(token, owner), 204);
+  assert.equal(await service.activate(token, 'another-owner'), 409);
+  assert.equal(write.mock.callCount(), 1);
+  assert.equal(row.revision, 4);
 });

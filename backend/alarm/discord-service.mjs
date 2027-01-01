@@ -98,10 +98,12 @@ export function discordMonitorService({ store, scheduler, vault, send, clock = D
   async function activate(token, owner) {
     if (!isToken(token)) return 404;
     const result = await change(tokenKey(token), row => {
-      if (!row || row.retired || row.owner !== owner || !row.hasSchedule) return;
-      return row.active ? row : dispatch({ ...row, active: true });
+      if (!row || row.retired || row.owner !== owner || !row.hasSchedule || row.active) return;
+      return dispatch({ ...row, active: true });
     });
-    return result.changed ? 204 : 409;
+    const old = result.old;
+    const alreadyActive = old?.active && !old.retired && old.owner === owner && old.hasSchedule;
+    return result.changed || alreadyActive ? 204 : 409;
   }
 
   async function retire(token, owner) {
