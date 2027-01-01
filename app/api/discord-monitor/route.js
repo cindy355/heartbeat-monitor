@@ -4,7 +4,9 @@ import { discordControl, discordEndpoint, discordStatus } from '../../discord-up
 import { discordWebhook } from '../../../backend/alarm/discord-client.mjs';
 
 export const runtime = 'nodejs';
-const reply = status => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
+const reply = status => new Response(null, { status, headers: {
+  'cache-control': 'no-store', ...(status === 429 ? { 'retry-after': '4' } : {})
+} });
 const timestamp = value => value == null ? null : Date.parse(value);
 
 export async function POST(request) {
@@ -52,8 +54,9 @@ export async function POST(request) {
       return reply(await mark('discord_returning', 'postgres', restore) ? 204 : 503);
     }
     if (action === 'confirm' && ['discord_pending', 'dynamodb'].includes(row.status_source)) {
-      const state = await discordStatus(endpoint, owner, token);
       if (row.status_source === 'discord_pending') {
+        const state = await discordStatus(endpoint, owner, token);
+        if (state === undefined) return reply(503);
         if (!state?.ready || !state.masked || state.configVersion !== row.settings_version) return reply(409);
         if (!await mark('discord_pending', 'dynamodb')) return reply(409);
       }

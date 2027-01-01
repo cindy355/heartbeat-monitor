@@ -89,9 +89,15 @@ Resources:
       ApiId: !Ref IngressApi
       RouteKey: 'POST /control'
       Target: !Sub 'integrations/${IngressIntegration}'
+  StatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref IngressApi
+      RouteKey: 'POST /status'
+      Target: !Sub 'integrations/${IngressIntegration}'
   IngressStage:
     Type: AWS::ApiGatewayV2::Stage
-    DependsOn: [PingRoute, ControlRoute, PingPermission, ControlPermission]
+    DependsOn: [PingRoute, ControlRoute, StatusRoute, PingPermission, ControlPermission, StatusPermission]
     Properties:
       ApiId: !Ref IngressApi
       StageName: '$default'
@@ -99,6 +105,7 @@ Resources:
       RouteSettings:
         'ANY /ping/{token}': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 4 }
         'POST /control': { ThrottlingRateLimit: 0.25, ThrottlingBurstLimit: 1 }
+        'POST /status': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 2 }
   PingPermission:
     Type: AWS::Lambda::Permission
     Properties:
@@ -115,6 +122,14 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceAccount: !Ref AWS::AccountId
       SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressApi}/$default/POST/control'
+  StatusPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Ingress
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressApi}/$default/POST/status'
   Ingress:
     Type: AWS::Serverless::Function
     DependsOn: IngressLogs

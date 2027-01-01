@@ -1,7 +1,7 @@
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 
-import { discordEndpoint, discordProxyEnabled, discordStatus, signDiscordView } from '../../discord-upstream.js';
+import { discordEndpoint, discordProxyEnabled, discordStatuses, signDiscordView } from '../../discord-upstream.js';
 
 export const runtime = 'nodejs';
 
@@ -28,12 +28,10 @@ export async function POST(request) {
     const endpoint = discordEndpoint();
     if (!endpoint) return reply(200, data);
     const ownerId = owner.data.owner_id;
-    const monitors = data.rows.filter(row => row.status_source === 'dynamodb')
+    const monitors = data.rows.filter(row => row.status_source !== 'postgres')
       .map(row => ({ id: row.id, token: row.ping_token }));
-    const rows = await Promise.all(data.rows.map(async row => {
-      if (row.status_source === 'postgres') return row;
-      return { ...row, discord: await discordStatus(endpoint, ownerId, row.ping_token) };
-    }));
+    const updates = await discordStatuses(endpoint, ownerId, monitors);
+    const rows = data.rows.map(row => Object.hasOwn(updates, row.id) ? { ...row, discord: updates[row.id] } : row);
     const discordProxy = discordProxyEnabled();
     return reply(200, { ...data, rows, discordProxy, discordOrigin: discordProxy ? null : endpoint.origin,
       discordView: monitors.length ? signDiscordView(ownerId, monitors) : null });

@@ -107,6 +107,7 @@ function DiscordSettings({ row, busy, onDiscord }) {
   const { t } = useLanguage();
   const state = row.discord;
   const source = row.status_source;
+  const unavailable = source !== 'postgres' && state === undefined;
   const active = source === 'dynamodb' && state?.active && state.configVersion === row.settings_version;
   const test = state?.events.findLast(event => event.kind === 'test');
   const needsReview = state?.events.some(event => event.delivery === 'unknown' || event.delivery === 'queue-full');
@@ -118,7 +119,8 @@ function DiscordSettings({ row, busy, onDiscord }) {
   return <section>
     <h4>{t('Discord 通知', 'Discord alerts')}</h4>
     <p>{state?.masked && active ? (state.invalidWebhook ? t('連線失效', 'Webhook rejected') : t('已啟用', 'Enabled')) +
-      ' · ' + state.masked : t('尚未啟用', 'Not enabled')}</p>
+      ' · ' + state.masked : unavailable ? t('暫時無法讀取 Discord 狀態', 'Discord status is temporarily unavailable') : t('尚未啟用', 'Not enabled')}</p>
+    {row.discordStale && <p>{t('目前顯示上次確認的 Discord 狀態。', 'Showing the last confirmed Discord status.')}</p>}
     {needsReview && <p>{t('有通知需要人工確認。', 'Some deliveries need review.')}</p>}
     {test && labels[test.delivery] && <p>{t('測試通知', 'Test notification')} · {t(...labels[test.delivery])}</p>}
     {source !== 'discord_returning' && <form onSubmit={event => {
@@ -135,10 +137,11 @@ function DiscordSettings({ row, busy, onDiscord }) {
       <button disabled={busy}>{t('儲存並準備啟用', 'Save and prepare')}</button>
     </form>}
     {source !== 'postgres' && <>
-      {!active && source !== 'discord_returning' && <button type="button" disabled={busy}
+      {!active && source !== 'discord_returning' && <button type="button"
+        disabled={busy || row.discordStale || !state?.ready || !state.masked || state.configVersion !== row.settings_version}
         onClick={() => onDiscord('confirm', row.id)}>{t('確認排程並啟用', 'Confirm schedule and enable')}</button>}
       {active && state?.masked && <>
-        <button type="button" disabled={busy || state.invalidWebhook} onClick={() => onDiscord('test', row.id)}>{t('傳送測試', 'Send a test')}</button>{' '}
+        <button type="button" disabled={busy || row.discordStale || state.invalidWebhook} onClick={() => onDiscord('test', row.id)}>{t('傳送測試', 'Send a test')}</button>{' '}
         <button type="button" disabled={busy} onClick={() => onDiscord('disable', row.id)}>{t('停用並刪除 webhook', 'Disable and delete webhook')}</button>{' '}
       </>}
       {source !== 'discord_returning' && <button type="button" disabled={busy}
@@ -157,7 +160,8 @@ export function MonitorDashboard({ rows, now, alarmMode, busy, children, onRefre
   const time = value => value == null ? t('尚無', 'None yet') : dateTime(language, value);
   const monitors = rows.map(row => {
     if (row.status_source === 'dynamodb') return {
-      row, ...dashboardStatus({ ...row, alarm: row.discord, alarmUnavailable: !row.discord?.active }, true, now)
+      row, ...dashboardStatus({ ...row, alarm: row.discord, alarmUnavailable: !row.discord?.active }, true,
+        row.discordStale ? row.discordCheckedAt : now)
     };
     if (row.status_source && row.status_source !== 'postgres') return { row, status: 'unavailable' };
     return { row, ...dashboardStatus(row, alarmMode?.enabled, now) };

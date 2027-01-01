@@ -8,7 +8,8 @@ export function discordHttp(service, controlSecret, requireProxy = false) {
     body: data === undefined ? '' : JSON.stringify(data)
   });
   return async event => {
-    const control = event.rawPath === '/control';
+    const status = event.rawPath === '/status';
+    const control = status || event.rawPath === '/control';
     if (!control && !requireProxy) return heartbeat(event);
     if (control && event.requestContext?.http?.method !== 'POST') return reply(404);
     const actual = Buffer.from(event.headers?.['x-heartbeat-control'] ?? '');
@@ -17,8 +18,14 @@ export function discordHttp(service, controlSecret, requireProxy = false) {
     if (!control) return heartbeat(event);
     if (!event.body || event.body.length > 4096) return reply(400);
     try {
-      const { action, token, owner, config } = JSON.parse(event.body);
+      const { action, token, tokens, owner, config } = JSON.parse(event.body);
       if (typeof owner !== 'string' || !owner) return reply(400);
+      if (status) {
+        if (action !== 'status' || !Array.isArray(tokens) || tokens.length < 1 || tokens.length > 30) return reply(400);
+        const views = await Promise.allSettled(tokens.map(value => service.status(value, owner)));
+        return reply(200, Object.fromEntries(views.flatMap((view, index) =>
+          view.status === 'fulfilled' ? [[index, view.value ?? null]] : [])));
+      }
       if (action === 'status') {
         const view = await service.status(token, owner);
         return view ? reply(200, view) : reply(404);

@@ -22,13 +22,15 @@ export function discordPing(endpoint, token, report) {
   });
 }
 
-export function discordControl(endpoint, input) {
-  return fetch(new URL('/control', endpoint), {
+function discordRequest(endpoint, path, input) {
+  return fetch(new URL(path, endpoint), {
     method: 'POST', headers: { 'content-type': 'application/json',
       'x-heartbeat-control': process.env.HEARTBEAT_DISCORD_CONTROL_SECRET },
     body: JSON.stringify(input), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000)
   });
 }
+
+export const discordControl = (endpoint, input) => discordRequest(endpoint, '/control', input);
 
 const maxAge = 60 * 60 * 1000;
 const signature = value => createHmac('sha256', process.env.HEARTBEAT_DISCORD_CONTROL_SECRET).update(value).digest();
@@ -49,11 +51,22 @@ export function readDiscordView(input) {
 }
 
 export async function discordStatus(endpoint, owner, token) {
-  if (!endpoint) return null;
-  try {
-    const result = await discordControl(endpoint, { action: 'status', owner, token });
-    return result.ok ? await result.json() : null;
-  } catch {
-    return null;
-  }
+  return (await discordStatuses(endpoint, owner, [{ id: 0, token }]))[0];
+}
+
+export async function discordStatuses(endpoint, owner, monitors) {
+  const batches = [];
+  if (!endpoint) return {};
+  for (let offset = 0; offset < monitors.length; offset += 30) batches.push(monitors.slice(offset, offset + 30));
+  const updates = await Promise.all(batches.map(async batch => {
+    try {
+      const result = await discordRequest(endpoint, '/status', { action: 'status', owner, tokens: batch.map(row => row.token) });
+      if (result.status !== 200) return [];
+      const views = await result.json();
+      return batch.flatMap(({ id }, index) => Object.hasOwn(views, index) ? [[id, views[index]]] : []);
+    } catch {
+      return [];
+    }
+  }));
+  return Object.fromEntries(updates.flat());
 }

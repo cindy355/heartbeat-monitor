@@ -3,6 +3,7 @@ import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { useEffect, useRef, useState } from 'react';
 import { MonitorDashboard, TimingFields } from './monitor-dashboard.js';
 import { MonitorInbox } from './monitor-inbox.js';
+import { mergeDiscordPoll, mergeDiscordSnapshot } from './discord-dashboard-state.js';
 import { scheduleDashboardDeadline } from '../backend/alarm/dashboard-deadline.mjs';
 import { heartbeatIntervalMinutes } from '../backend/alarm/status-view.mjs';
 import { PageHeader, useFormValidation, useLanguage } from './language-ui.js';
@@ -30,6 +31,9 @@ export default function Page() {
   const viewToken = snapshot?.discordView;
   const expiredView = useRef(null);
   const checkedSnapshot = useRef(null);
+  const dashboardRevision = useRef(0);
+  const currentView = useRef(null);
+  const discordAction = useRef(false);
 
   async function alarmRequest(action, id, token) {
     const response = await fetch('/api/alarm-monitor', {
@@ -49,14 +53,18 @@ export default function Page() {
   }
 
   async function refreshInbox() {
+    const revision = ++dashboardRevision.current;
     const response = await fetch('/api/monitor-dashboard', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + await alarmToken() }
     });
     if (!response.ok) throw new Error('Cannot refresh the inbox');
     const data = await response.json();
-    setRows(data.rows);
-    setSnapshot({ ...data, receivedAt: Date.now() });
+    if (revision !== dashboardRevision.current) return;
+    const receivedAt = Date.now();
+    currentView.current = data.discordView;
+    setRows(previous => mergeDiscordSnapshot(previous, data.rows, receivedAt));
+    setSnapshot({ ...data, receivedAt });
   }
 
   async function refresh() {
@@ -64,6 +72,8 @@ export default function Page() {
     if (error) throw error;
     setUser(session?.user ?? null);
     if (!session?.user) {
+      ++dashboardRevision.current;
+      currentView.current = null;
       setRows([]);
       setSnapshot(null);
       return;
@@ -73,6 +83,7 @@ export default function Page() {
     const mode = await response.json();
     setAlarmMode(mode);
     if (!mode.enabled) return refreshInbox();
+    currentView.current = null;
     setSnapshot(null);
     const result = await backend().from('monitors').select(
       'id,name,ping_token,last_ping_at,created_at,interval_minutes,grace_minutes,alert_email,' +
@@ -121,13 +132,14 @@ export default function Page() {
     const controller = new AbortController();
     let inFlight = false;
     const update = async () => {
-      if (document.hidden || inFlight || expiredView.current === viewToken) return;
+      if (document.hidden || inFlight || discordAction.current || currentView.current !== viewToken ||
+          expiredView.current === viewToken) return;
       inFlight = true;
       try {
         const response = await fetch('/api/discord-view', {
           method: 'POST', headers: { 'x-heartbeat-view': viewToken }, signal: controller.signal
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || currentView.current !== viewToken) return;
         if (response.status === 401) {
           expiredView.current = viewToken;
           await refreshInbox();
@@ -135,15 +147,18 @@ export default function Page() {
         }
         if (!response.ok) return;
         const updates = await response.json();
-        if (!controller.signal.aborted) setRows(current => current.map(row => row.status_source === 'dynamodb' &&
-          Object.hasOwn(updates, row.id) ? { ...row, discord: updates[row.id] } : row));
+        if (!controller.signal.aborted && currentView.current === viewToken && !discordAction.current) {
+          const checkedAt = Date.now();
+          setRows(current => mergeDiscordPoll(current, updates, checkedAt));
+        }
       } catch { /* The next visible update will try again. */ }
       finally { inFlight = false; }
     };
-    void update();
+    const retryUnavailable = snapshot.rows.some(row => row.status_source !== 'postgres' && !Object.hasOwn(row, 'discord'));
+    const firstRetry = retryUnavailable ? setTimeout(update, 5000) : null;
     const timer = setInterval(update, 60_000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [user, visible, viewToken]);
+    return () => { controller.abort(); clearTimeout(firstRetry); clearInterval(timer); };
+  }, [user, visible, viewToken, snapshot]);
 
   useEffect(() => {
     if (!visible || !user || busy || !snapshot || checkedSnapshot.current === snapshot) return;
@@ -204,19 +219,31 @@ export default function Page() {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await alarmToken() },
       body: JSON.stringify({ action, id, webhook })
     });
-    if (!response.ok) throw new Error('Discord settings unavailable');
+    if (!response.ok && response.status !== 429) throw new Error('Discord settings unavailable');
+    return response;
   }
 
-  function updateDiscord(action, id, webhook) {
-    return run(async () => {
-      try {
-        await discordRequest(action, id, webhook);
-        setMessage(action === 'test' ? t('測試通知已加入待送。', 'Test notification queued.')
+  const discordRateLimit = t('Discord 操作太頻繁，請稍候再試。', 'Discord settings are rate limited. Wait a moment and try again.');
+
+  async function updateDiscord(action, id, webhook) {
+    if (discordAction.current) return;
+    discordAction.current = true;
+    try {
+      await run(async () => {
+        const response = await discordRequest(action, id, webhook);
+        if (response.status === 429) setMessage(discordRateLimit);
+        else setMessage(action === 'test' ? t('測試通知已加入待送。', 'Test notification queued.')
           : t('Discord 設定已更新。', 'Discord settings updated.'));
-      } finally {
-        await refreshInbox();
-      }
-    });
+        // The shared mutation route replenishes one request every four seconds.
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        try { await refreshInbox(); }
+        catch {
+          setMessage(previous => previous + t(' 狀態暫時無法更新，請重新整理。', ' Status could not be refreshed. Refresh to check the result.'));
+        }
+      });
+    } finally {
+      discordAction.current = false;
+    }
   }
 
   async function saveMonitor(id, update, confirmation) {
@@ -224,9 +251,10 @@ export default function Page() {
     if (result.error) throw result.error;
     const row = rows.find(candidate => candidate.id === id);
     if (row?.status_source === 'dynamodb' || row?.status_source === 'discord_pending') {
-      try { await discordRequest('sync', id); }
+      let response;
+      try { response = await discordRequest('sync', id); }
       finally { await refreshInbox(); }
-      setMessage(confirmation);
+      setMessage(response.status === 429 ? discordRateLimit : confirmation);
       return;
     }
     await syncAndRefresh(id, confirmation);
