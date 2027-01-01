@@ -1,5 +1,12 @@
 import { reportLabels } from './monitor-state.mjs';
 
+export function recoveryAdvice(report) {
+  return report === 'waiting_approval' || report === 'waiting_action'
+    ? ['助理已恢復打卡，但仍在等你批准，請處理待辦項目。',
+      'The agent is checking in again but still needs your approval. Review the pending task.']
+    : ['不需處理，助理已恢復打卡。', 'No action needed. The agent is checking in again.'];
+}
+
 export function alertParts(monitor, event, formatTime = (_, value) => new Date(value).toISOString()) {
   const name = monitor.name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
   const elapsed = event.seconds < 60 ? [event.seconds + ' 秒', event.seconds + ' sec']
@@ -23,12 +30,10 @@ export function alertParts(monitor, event, formatTime = (_, value) => new Date(v
     : ['助理正常打卡，需要人工處理。', 'The agent is checking in and needs someone to act.'];
   const decision = offline ? evidence : waiting ? waitingDecision
     : ['已收到可解除這次失聯的打卡。', 'A new check-in cleared the timeout.'];
-  const action = event.reason === 'waiting_expired'
+  const action = !offline && !waiting ? recoveryAdvice(event.report) : event.reason === 'waiting_expired'
     ? ['查看待批准或待處理的工作。完成後確認助理回報運行中。', 'Review the pending approval or task. After acting, confirm the agent reports that it is running.']
     : offline ? ['查看助理的排程和最近一筆執行紀錄，確認它能再次打卡。', 'Check the agent’s schedule and latest run log. Confirm that it can check in again.']
-      : waiting || event.report === 'waiting_approval' || event.report === 'waiting_action'
-        ? ['查看助理的工作清單，處理待批准或待辦項目。', 'Open the agent’s work queue and review the pending approval or task.']
-        : ['助理已恢復打卡，無需採取行動。', 'No action needed. The agent is checking in again.'];
+      : ['查看助理的工作清單，處理待批准或待辦項目。', 'Open the agent’s work queue and review the pending approval or task.'];
   return [
     { language: 'zh-Hant', title: title[0], name, text: [
       `助理：${name}`, `發生了什麼：${happened[0]}`, `最後打卡：${last[0]}`, `最後回報：${report[0]}`,

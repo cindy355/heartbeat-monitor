@@ -45,3 +45,16 @@ test('a freshly configured inventory agent never checks in and the first alert l
   assert.match(message.text, /Never checked in/);
   assert.match(message.text, /Cause unknown/);
 });
+
+test('timeout and recovery notifications use the same bilingual agent wording as the inbox and demo', () => {
+  const monitor = { name: 'QA agent' };
+  const offline = alertMessage(monitor, { kind: 'offline', lastPing: 0, report: 'running', seconds: 60 }).text;
+  assert.match(offline, /^助理：QA agent/m);
+  assert.match(offline, /^Agent: QA agent/m);
+  assert.match(offline, /^Last report: Running$/m);
+  assert.match(offline, /查看助理的排程/);
+  const recovered = alertMessage(monitor, { kind: 'recovered', lastPing: 0, report: 'running', seconds: 61 }).text;
+  assert.match(recovered, /^你該做什麼：不需處理，助理已恢復打卡。$/m);
+  assert.match(recovered, /^What to do: No action needed\. The agent is checking in again\.$/m);
+  assert.doesNotMatch(recovered, /\bBot:|Reported running|If it is still waiting|查看 bot/i);
+});

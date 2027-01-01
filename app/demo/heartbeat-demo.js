@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BilingualAlert } from '../monitor-inbox.js';
+import { recoveryAdvice } from '../../backend/alarm/alert-message.mjs';
 import { dateTime } from '../language.mjs';
 import { PageHeader, useLanguage } from '../language-ui.js';
 import styles from '../dashboard.module.css';
@@ -10,7 +11,7 @@ const description = {
   waiting: ['等待批准', 'Waiting for approval', '助理運作正常，需要你批准。', 'The agent is running normally but needs your approval.'],
   stopped: ['助理停止打卡', 'The agent stopped checking in', '還沒收到新的打卡。期限未到，畫面保留最後一次已知狀態。', "No new check-in yet. The deadline hasn't passed, so the last known status is still shown."],
   offline: ['失聯警報', 'Timeout alert', '超過期限仍沒有收到打卡，請查看助理最近一次執行。', 'The deadline has passed without a check-in. Review the agent’s last run.'],
-  recovered: ['已恢復打卡', 'Check-ins resumed', '助理已恢復打卡，無需採取行動。', 'No action needed. The agent is checking in again.']
+  recovered: ['已恢復打卡', 'Check-ins resumed', ...recoveryAdvice('running')]
 };
 
 const time = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');

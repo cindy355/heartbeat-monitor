@@ -34,19 +34,23 @@ test('heartbeat report accepts only one allowlisted status', () => {
   }
 });
 
-for (const [kind, zh, en, reason, action] of [
-  ['offline', '失聯警報', 'Timeout alert', 'waiting_expired', 'Review the pending approval'],
-  ['waiting', '人工等待提醒', 'Human action needed', null, 'Open the agent’s work queue'],
-  ['recovered', '已恢復', 'Recovered', null, 'Open the agent’s work queue']
+for (const [kind, zh, en, reason, actions, report, reportText] of [
+  ['offline', '失聯警報', 'Timeout alert', 'waiting_expired', ['Review the pending approval'], 'waiting_approval', ['等待批准', 'Waiting for approval']],
+  ['waiting', '人工等待提醒', 'Human action needed', null, ['Open the agent’s work queue'], 'waiting_approval', ['等待批准', 'Waiting for approval']],
+  ['recovered', '已恢復', 'Recovered', null, ['你該做什麼：助理已恢復打卡，但仍在等你批准，請處理待辦項目。',
+    'What to do: The agent is checking in again but still needs your approval. Review the pending task.'],
+    'waiting_approval', ['等待批准', 'Waiting for approval']],
+  ['recovered', '已恢復', 'Recovered', null, ['你該做什麼：不需處理，助理已恢復打卡。',
+    'What to do: No action needed. The agent is checking in again.'], 'running', ['運行中', 'Last report: Running']]
 ]) {
-  test(`${kind} email contains bilingual evidence and actions with a single-line subject`, () => {
+  test(`${kind} email with ${report} contains bilingual evidence and actions with a single-line subject`, () => {
     const { subject, text } = alertMessage({ name: 'Paper Kite\r\nFixture' }, {
-      kind, reason, lastPing: now, seconds: 65, report: 'waiting_approval', recipient: 'fixture@example.com'
+      kind, reason, lastPing: now, seconds: 65, report, recipient: 'fixture@example.com'
     });
     assert.equal(subject, `${zh}｜${en}｜Paper Kite Fixture`);
     for (const part of ['Paper Kite Fixture', zh, en, '1 分鐘', '1 min', '發生了什麼', 'What happened',
-      '最後打卡', 'Last check-in', new Date(now).toISOString(), '等待批准', 'Waiting for approval',
-      '判斷', 'Decision', '你該做什麼', 'What to do', action]) assert.ok(text.includes(part), part);
+      '最後打卡', 'Last check-in', new Date(now).toISOString(), ...reportText,
+      '判斷', 'Decision', '你該做什麼', 'What to do', ...actions]) assert.ok(text.includes(part), part);
     assert.doesNotMatch(text, /fixture@example\.com|waiting_approval|waiting_expired/);
   });
 }
