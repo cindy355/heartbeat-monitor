@@ -105,6 +105,7 @@ function CheckInCommand({ url, grace }) {
 
 function DiscordSettings({ row, busy, onDiscord }) {
   const { t } = useLanguage();
+  const validation = useFormValidation();
   const state = row.discord;
   const source = row.status_source;
   const unavailable = source !== 'postgres' && state === undefined;
@@ -123,7 +124,7 @@ function DiscordSettings({ row, busy, onDiscord }) {
     {row.discordStale && <p>{t('目前顯示上次確認的 Discord 狀態。', 'Showing the last confirmed Discord status.')}</p>}
     {needsReview && <p>{t('有通知需要人工確認。', 'Some deliveries need review.')}</p>}
     {test && labels[test.delivery] && <p>{t('測試通知', 'Test notification')} · {t(...labels[test.delivery])}</p>}
-    {source !== 'discord_returning' && <form onSubmit={event => {
+    {source !== 'discord_returning' && <form {...validation} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const webhook = String(new FormData(form).get('discord'));

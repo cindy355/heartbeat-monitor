@@ -45,8 +45,9 @@ export function useFormValidation() {
   const { t } = useLanguage();
   return {
     onInvalidCapture({ target }) {
+      target.setCustomValidity('');
       const { validity } = target;
-      if (validity.customError) return;
+      if (validity.valid) return;
       const message = validity.valueMissing ? t('請填寫這個欄位。', 'This field is required.')
         : validity.typeMismatch ? t('請輸入有效的電子郵件地址。', 'Enter a valid email address.')
           : validity.tooShort ? t('請至少輸入 ' + target.minLength + ' 個字元。', 'Enter at least ' + target.minLength + ' characters.')

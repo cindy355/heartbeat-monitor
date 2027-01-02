@@ -11,6 +11,26 @@ import styles from './dashboard.module.css';
 
 const url = process.env.AMPLIFY_BACKEND_URL;
 const key = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY;
+const messages = {
+  operationFailed: ['操作失敗，請確認服務與輸入資料後再試。', 'Something went wrong. Check your details and try again.'],
+  signUpSubmitted: ['註冊已提交。如需驗證，請查看信箱。本機開發可使用 Mailpit。', 'Sign-up submitted. If verification is required, check your inbox.'],
+  monitorCreated: ['監控已建立。', 'Monitor created.'],
+  timingSaved: ['逾時門檻已儲存。', 'Check-in timing saved.'],
+  alertsEnabled: ['已啟用警報。', 'Alerts enabled.'],
+  alarmSynced: ['鬧鐘已同步。', 'Alarm synced.'],
+  alarmSyncFailed: ['鬧鐘同步失敗，請按「同步鬧鐘」重試。', 'Alarm sync failed. Select “Sync alarm” to try again.'],
+  discordRateLimit: ['Discord 操作太頻繁，請稍候再試。', 'Discord settings are rate limited. Wait a moment and try again.'],
+  discordTestQueued: ['測試通知已加入待送。', 'Test notification queued.'],
+  discordWebhookSaved: ['Discord webhook 已儲存。', 'Discord webhook saved.'],
+  discordWebhookDeleted: ['Discord 通知已停用，webhook 已刪除。', 'Discord alerts disabled and webhook deleted.'],
+  discordUpdated: ['Discord 設定已更新。', 'Discord settings updated.'],
+  statusRefreshFailed: ['狀態暫時無法更新，請重新整理。', 'Status could not be refreshed. Refresh to check the result.'],
+  publicLinkRevoked: ['公開連結已撤回。', 'Public link revoked.'],
+  publicLinkCreated: ['公開連結已建立。', 'Public link created.']
+};
+const discordConfirmations = {
+  enable: 'discordWebhookSaved', disable: 'discordWebhookDeleted', test: 'discordTestQueued'
+};
 let client;
 function backend() {
   return client ??= createClient(url, key);
@@ -21,7 +41,7 @@ export default function Page() {
   const validation = useFormValidation();
   const [user, setUser] = useState(null);
   const [rows, setRows] = useState([]);
-  const [message, setMessage] = useState('');
+  const [messageKeys, setMessageKeys] = useState([]);
   const [busy, setBusy] = useState(true);
   const [register, setRegister] = useState(true);
   const [now, setNow] = useState(() => Date.now());
@@ -103,9 +123,9 @@ export default function Page() {
 
   async function run(action) {
     setBusy(true);
-    setMessage('');
+    setMessageKeys([]);
     try { await action(); }
-    catch { setMessage(t('操作失敗，請確認服務與輸入資料後再試。', 'Something went wrong. Check your details and try again.')); }
+    catch { setMessageKeys(['operationFailed']); }
     finally { setBusy(false); }
   }
 
@@ -180,7 +200,7 @@ export default function Page() {
         : await auth.signIn.email({ email, password });
       if (result.error) throw result.error;
       await refresh();
-      if (register) setMessage(t('註冊已提交。如需驗證，請查看信箱。本機開發可使用 Mailpit。', 'Sign-up submitted. If verification is required, check your inbox.'));
+      if (register) setMessageKeys(['signUpSubmitted']);
     });
   }
 
@@ -188,14 +208,14 @@ export default function Page() {
     return { interval_minutes: Number(form.get('interval')), grace_minutes: Number(form.get('grace')) };
   }
 
-  async function syncAndRefresh(id, savedMessage) {
+  async function syncAndRefresh(id, confirmation) {
     let synced = true;
     if (alarmMode?.enabled) {
       try { await alarmRequest('register', id, await alarmToken()); }
       catch { synced = false; }
     }
     await refresh();
-    setMessage(synced ? savedMessage : savedMessage + t(' 鬧鐘同步失敗，請按「同步鬧鐘」重試。', ' Alarm sync failed. Select “Sync alarm” to try again.'));
+    setMessageKeys(synced ? [confirmation] : [confirmation, 'alarmSyncFailed']);
   }
 
   function onCreate(event) {
@@ -210,7 +230,7 @@ export default function Page() {
       }).select('id').single();
       if (result.error) throw result.error;
       formEl.reset();
-      await syncAndRefresh(result.data.id, t('監控已建立。', 'Monitor created.'));
+      await syncAndRefresh(result.data.id, 'monitorCreated');
     });
   }
 
@@ -223,22 +243,19 @@ export default function Page() {
     return response;
   }
 
-  const discordRateLimit = t('Discord 操作太頻繁，請稍候再試。', 'Discord settings are rate limited. Wait a moment and try again.');
-
   async function updateDiscord(action, id, webhook) {
     if (discordAction.current) return;
     discordAction.current = true;
     try {
       await run(async () => {
         const response = await discordRequest(action, id, webhook);
-        if (response.status === 429) setMessage(discordRateLimit);
-        else setMessage(action === 'test' ? t('測試通知已加入待送。', 'Test notification queued.')
-          : t('Discord 設定已更新。', 'Discord settings updated.'));
+        const confirmation = response.status === 429 ? 'discordRateLimit' : discordConfirmations[action] ?? 'discordUpdated';
+        setMessageKeys([confirmation]);
         // The shared mutation route replenishes one request every four seconds.
         await new Promise(resolve => setTimeout(resolve, 4000));
         try { await refreshInbox(); }
         catch {
-          setMessage(previous => previous + t(' 狀態暫時無法更新，請重新整理。', ' Status could not be refreshed. Refresh to check the result.'));
+          setMessageKeys([confirmation, 'statusRefreshFailed']);
         }
       });
     } finally {
@@ -254,7 +271,7 @@ export default function Page() {
       let response;
       try { response = await discordRequest('sync', id); }
       finally { await refreshInbox(); }
-      setMessage(response.status === 429 ? discordRateLimit : confirmation);
+      setMessageKeys([response.status === 429 ? 'discordRateLimit' : confirmation]);
       return;
     }
     await syncAndRefresh(id, confirmation);
@@ -269,7 +286,9 @@ export default function Page() {
         'For operations teams and managers who rely on AI agents. Check-ins tell you whether an agent is waiting for approval or has missed its deadline. See its last report and what to check next.')}</p>
       <a className={styles.primary} href="/demo">{t('試玩 45 秒展示', 'Try the 45-second demo')}</a>
     </section>}
-    {message && <p role="status" className={styles.message}>{message}</p>}
+    {!!messageKeys.length && <p role="status" className={styles.message}>
+      {messageKeys.map(message => t(...messages[message])).join(' ')}
+    </p>}
     {!url || !key ? <p>{t('服務暫時無法使用，請稍後再試。', 'The service is temporarily unavailable. Please try again later.')}</p> : user ? <>
       <div className={styles.account}>
         <span>{user.email}</span>
@@ -284,16 +303,17 @@ export default function Page() {
         onSync={id => run(async () => {
           await alarmRequest('register', id, await alarmToken());
           await refresh();
+          setMessageKeys(['alarmSynced']);
         })}
-        onSaveTiming={(id, form) => run(() => saveMonitor(id, timing(form), t('逾時門檻已儲存。', 'Check-in timing saved.')))}
-        onEnableAlerts={id => run(() => saveMonitor(id, { alert_email: user.email }, t('已啟用警報。', 'Alerts enabled.')))}
+        onSaveTiming={(id, form) => run(() => saveMonitor(id, timing(form), 'timingSaved'))}
+        onEnableAlerts={id => run(() => saveMonitor(id, { alert_email: user.email }, 'alertsEnabled'))}
         onShare={row => run(async () => {
           const { error } = await backend().from('monitors')
             .update({ public_id: row.public_id ? null : crypto.randomUUID() })
             .eq('id', row.id).select('id').single();
           if (error) throw error;
           await refresh();
-          setMessage(row.public_id ? t('公開連結已撤回。', 'Public link revoked.') : t('公開連結已建立。', 'Public link created.'));
+          setMessageKeys([row.public_id ? 'publicLinkRevoked' : 'publicLinkCreated']);
         })}>
         {snapshot && <MonitorInbox alerts={[...snapshot.alerts, ...rows.flatMap(row => (row.discord?.events ?? [])
           .filter(event => event.kind !== 'test' && row.status_source === 'dynamodb').map(event => ({

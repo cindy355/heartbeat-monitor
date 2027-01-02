@@ -38,7 +38,7 @@ export default function Demo() {
   const [mode, setMode] = useState('');
   const [events, setEvents] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   const lock = useRef(false);
   useEffect(() => {
     fetch('/api/demo', { cache: 'no-store' }).then(r => r.json()).then(v => setMode(v.mode ?? 'disabled'))
@@ -55,7 +55,7 @@ export default function Demo() {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
-    setError('');
+    setFailed(false);
     if (body.action === 'start') setEvents([]);
     try {
       const response = await fetch('/api/demo', {
@@ -75,7 +75,7 @@ export default function Demo() {
           setEvents(list => [...list, event]);
         }
       }
-    } catch { setError(t('無法執行展示，請稍後再試。', 'The demo could not run. Try again in a moment.')); }
+    } catch { setFailed(true); }
     finally { lock.current = false; setBusy(false); }
   }
 
@@ -90,7 +90,7 @@ export default function Demo() {
       <section className={styles.panel}>
         <h2>{t('情境', 'Incident')}</h2>
         <label>{t('選故事', 'Choose a story')} <select value={scene} disabled={busy} onChange={e => {
-          setScene(e.target.value); setEvents([]); setError('');
+          setScene(e.target.value); setEvents([]); setFailed(false);
         }}>
           {Object.entries(stories).map(([key, item]) => <option key={key} value={key}>{item.title[storyLanguage]}</option>)}
         </select></label>
@@ -107,7 +107,7 @@ export default function Demo() {
         {approval && !approved && <button disabled={busy} onClick={() => send({
           action: 'approve', runId: approval.runId, ticket: approval.ticket
         })}>{t('批准一次本機重跑', 'Approve one local draft rerun')}</button>}
-        <p aria-live="polite">{busy ? t('進行中…', 'Working…') : error}</p>
+        <p aria-live="polite">{busy ? t('進行中…', 'Working…') : failed && t('無法執行展示，請稍後再試。', 'The demo could not run. Try again in a moment.')}</p>
       </section>
       <section className={styles.panel}>
         <h2>{t('即時稽核', 'Live audit')}</h2>
